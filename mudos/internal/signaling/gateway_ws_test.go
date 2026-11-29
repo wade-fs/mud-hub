@@ -207,4 +207,9 @@ func TestGatewayWSWorldSelectionAndSwitching(t *testing.T) {
 	if leftBeta.WorldID != "beta" {
 		t.Fatalf("expected world_left beta, got %+v", leftBeta)
 	}
+	// world_left 先送出，net_dead 之後才在世界 worker 上執行：等它寫完再讓 TempDir 清理
+	eventually(t, func() bool {
+		got, err := os.ReadFile(filepath.Join(dataDir, "beta", "user", "net_dead.txt"))
+		return err == nil && string(got) == "dead\n"
+	}, "beta net_dead should finish writing")
 }
