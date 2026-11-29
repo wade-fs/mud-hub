@@ -10,12 +10,12 @@ import shutil
 import sys
 from pathlib import Path
 
-from world_utils import WORLDS_DIR
+from world_utils import DRIVER_API_VERSION, MANIFEST_VERSION, WORLD_ID_PATTERN, WORLDS_DIR
 
 
 def create_world(world_id: str, name: str | None = None) -> Path:
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", world_id) or world_id.startswith("_"):
-        raise ValueError("world_id must match ^[a-z0-9][a-z0-9_-]*$ and not start with '_'")
+    if not re.fullmatch(WORLD_ID_PATTERN, world_id):
+        raise ValueError(f"world_id must match ^{WORLD_ID_PATTERN}$")
 
     template_dir = WORLDS_DIR / "_template"
     if not template_dir.is_dir():
@@ -33,7 +33,11 @@ def create_world(world_id: str, name: str | None = None) -> Path:
     display_name = name or world_id
     mf_path = target_dir / "manifest.json"
     mf = json.loads(mf_path.read_text(encoding="utf-8"))
+    mf["manifest_version"] = MANIFEST_VERSION
     mf["world_id"] = world_id
+    mf["mudlib_id"] = world_id
+    mf["version"] = "0.1.0"
+    mf["requires"] = {"driver_api": DRIVER_API_VERSION}
     mf["name"] = display_name
     mf_path.write_text(json.dumps(mf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

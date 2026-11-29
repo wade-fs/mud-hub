@@ -2,6 +2,7 @@ package signaling
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,20 +11,29 @@ import (
 	"mudos/internal/gateway"
 )
 
-// templateWorldHub 以真實的 _template 與 common 建立一個新世界（等同 new_world.py 的結果）
+// templateWorldHub 實際執行 new_world.py 與 validate_world.py 建立新世界（在暫存副本中），
+// 再以未經修改的 Gateway 載入。這是 Phase 2 完成標準的自動驗證。
 func templateWorldHub(t *testing.T) *Hub {
 	t.Helper()
-	mudlib := filepath.Join("..", "..", "..", "mudlib")
-	worlds := t.TempDir()
-	dir := filepath.Join(worlds, "fresh")
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join(mudlib, "worlds", "_template"))); err != nil {
-		t.Fatalf("copy template: %v", err)
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	python, err := exec.LookPath("python3")
 	if err != nil {
-		t.Fatal(err)
+		t.Skip("python3 not available")
 	}
-	writeGatewayTestFile(t, filepath.Join(dir, "manifest.json"), strings.Replace(string(raw), `"_template"`, `"fresh"`, 1))
+	repo := filepath.Join("..", "..", "..", "mudlib")
+	mudlib := t.TempDir()
+	for _, sub := range []string{"tools", "common", filepath.Join("worlds", "_template")} {
+		if err := os.CopyFS(filepath.Join(mudlib, sub), os.DirFS(filepath.Join(repo, sub))); err != nil {
+			t.Fatalf("copy %s: %v", sub, err)
+		}
+	}
+	for _, args := range [][]string{{"new_world.py", "fresh", "--name", "新世界"}, {"validate_world.py", "fresh"}} {
+		cmd := exec.Command(python, append([]string{"-B", args[0]}, args[1:]...)...)
+		cmd.Dir = filepath.Join(mudlib, "tools")
+		if out, err := cmd.CombinedOutput(); err != nil || strings.Contains(string(out), "[WARN]") {
+			t.Fatalf("%v: err=%v\n%s", args, err, out)
+		}
+	}
+	worlds := filepath.Join(mudlib, "worlds")
 
 	reg, err := gateway.LoadWorlds(gateway.Config{
 		WorldsDir: worlds, CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(),

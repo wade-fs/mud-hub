@@ -1,5 +1,8 @@
 {
+  "manifest_version": 1,
   "world_id": "fsmud",
+  "version": "0.1.0",
+  "requires": { "driver_api": 1 },
   "mudlib_id": "fantasy.space",
   "name": "Fantasy Space",
   "name_en": "FANTASY SPACE",

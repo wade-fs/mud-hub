@@ -76,8 +76,11 @@ func TestRepositoryManifestsLoad(t *testing.T) {
 		if !e.IsDir() || e.Name() == "_template" {
 			continue // 範本的 world_id 由 new_world.py 填入
 		}
-		if _, err := Load(filepath.Join(worlds, e.Name()), e.Name()); err != nil {
+		m, err := Load(filepath.Join(worlds, e.Name()), e.Name())
+		if err != nil {
 			t.Errorf("%s: %v", e.Name(), err)
+		} else if m.ManifestVersion != CurrentVersion {
+			t.Errorf("%s: manifest_version = %d, want %d", e.Name(), m.ManifestVersion, CurrentVersion)
 		}
 	}
 }

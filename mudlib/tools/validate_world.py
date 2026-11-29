@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from world_utils import (
+    check_manifest,
     iter_json_files,
     load_json,
     load_manifest,
@@ -22,6 +23,10 @@ def validate_world(world_id: str) -> tuple[list[str], list[str]]:
 
     world_dir = resolve_world_dir(world_id)
     manifest = load_manifest(world_dir)
+
+    mf_errors, mf_warnings = check_manifest(manifest, is_template=world_id.startswith("_"))
+    errors.extend(mf_errors)
+    warnings.extend(mf_warnings)
 
     for key in ("world_id", "name", "start_room"):
         if not manifest.get(key):

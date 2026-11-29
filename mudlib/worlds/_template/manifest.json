@@ -1,5 +1,8 @@
 {
+  "manifest_version": 1,
   "world_id": "_template",
+  "version": "0.1.0",
+  "requires": { "driver_api": 1 },
   "name": "新世界範本",
   "start_room": "/rooms/start",
   "chapters_dir": "chapters/",
