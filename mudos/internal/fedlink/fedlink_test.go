@@ -175,6 +175,14 @@ func TestTwoServersChatThroughHub(t *testing.T) {
 	if got.Type != "mud_text" {
 		t.Errorf("legacy text delivered as %s", got.Type)
 	}
+	// 遠端的顏色標記不得生效，避免偽裝成系統訊息；本機玩家自己的訊息不受影響
+	bob.send(`fs $HIR$【系統公告】`)
+	if m := alice.until("系統公告"); strings.Contains(m.Payload, "$HIR$") {
+		t.Errorf("remote color code is active: %q", m.Payload)
+	}
+	if m := bob.until("系統公告"); !strings.Contains(m.Payload, "$HIR$") {
+		t.Errorf("local message was altered: %q", m.Payload)
+	}
 	bob.send(`fs [領獎|shutdown]`)
 	if m := alice.until("領獎"); strings.Contains(m.Payload, "[領獎|") {
 		t.Errorf("clickable link from a remote player: %q", m.Payload)

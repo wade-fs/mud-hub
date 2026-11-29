@@ -205,11 +205,15 @@ func toChat(in federation.Inbound) (gateway.FederationChat, bool) {
 		return gateway.FederationChat{}, false
 	}
 	return gateway.FederationChat{
-		NodeID: in.Envelope.From.NodeID, ServerName: in.NodeName,
+		NodeID: in.Envelope.From.NodeID, ServerName: noColor(in.NodeName),
 		FromWorld: in.Envelope.From.WorldID, ToWorld: in.Envelope.To.WorldID,
-		Sender: p.Sender, Text: p.Text,
+		Sender: noColor(p.Sender), Text: noColor(p.Text),
 	}, true
 }
+
+// noColor 讓遠端文字中的顏色標記（如 $HIR$）失效，避免偽裝成系統訊息。
+// 只用於其他伺服器送來的內容。
+func noColor(s string) string { return strings.ReplaceAll(s, "$", "＄") }
 
 // wire 設定一個世界的聊天出口。兩個函式都在世界執行鎖內被呼叫，不得阻塞。
 func (s *Service) wire(hub *signaling.Hub, rt gateway.WorldRuntime) {
