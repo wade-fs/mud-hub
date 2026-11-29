@@ -25,7 +25,7 @@ func main() {
 	log.Println("🚀 正在啟動 Legacy FS 伺服器進行整合測試...")
 
 	// 使用內嵌了 fs 資源的專屬 binary
-	cmd := exec.Command("./bin/fs", "-mudlib", "fs", "-master", "/adm/obj/master.c", "-legacy")
+	cmd := exec.Command("./bin/fs", "-platform-auth=false", "-mudlib", "fs", "-master", "/adm/obj/master.c", "-legacy")
 
 	// 為了能觀察內部錯誤，我們捕獲輸出
 	stdout, _ := cmd.StdoutPipe()

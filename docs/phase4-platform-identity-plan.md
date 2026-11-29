@@ -46,7 +46,7 @@
 
 ### 3.1 原則
 
-- 預設**關閉**，以旗標 `-platform-auth` 開啟；`cmd/fsmud` 與 `cmd/mud` 都支援。未開啟時行為不變。
+- 預設**關閉**，以旗標 `-platform-auth` 開啟；`cmd/fsmud` 與 `cmd/mud` 都支援。未開啟時行為不變。（後改為預設啟用，見 8.2）
 - 帳號、Session 由新套件 `internal/platform` 管理，不放進 Driver（`thinking.md` 2.2）。
 - 平台只決定「是誰」；角色建立、屬性、權限仍由各 World 決定（`thinking.md` 9.4）。
 - 帳號是**單一伺服器**的，不跨 Federation。

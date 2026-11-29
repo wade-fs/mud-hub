@@ -60,3 +60,8 @@ fs/u/b/bss/record/no_in_open
 __pycache__/
 *.pyc
 test-driver.txt
+
+# 平台帳號（含密碼雜湊）與節點私鑰
+**/platform/accounts.json*
+**/platform/.accounts-*
+node.key
