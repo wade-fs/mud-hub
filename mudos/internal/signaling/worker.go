@@ -96,6 +96,20 @@ type worldSession struct {
 	sendMu  sync.Mutex // 保證 close() 返回後不再有該 session 的訊息送出
 
 	pConn *driver.PlayerConnection // 僅限該世界的 worker 存取
+
+	posted      bool          // 是否已排入世界的 worker；僅限 Hub.Run() 的 goroutine 存取
+	released    chan struct{} // 此工作階段的存檔工作完成後關閉
+	releaseOnce sync.Once
+}
+
+func (s *worldSession) release() { s.releaseOnce.Do(func() { close(s.released) }) }
+
+// releaseAfter 讓尚未進入世界的工作階段在先前的存檔完成後才視為結束
+func (s *worldSession) releaseAfter(prev <-chan struct{}) {
+	go func() {
+		<-prev
+		s.release()
+	}()
 }
 
 func (s *worldSession) close() {

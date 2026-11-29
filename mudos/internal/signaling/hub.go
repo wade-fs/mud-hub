@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"mudos/driver"
 	"mudos/internal/gateway"
@@ -33,8 +34,15 @@ type Hub struct {
 	unloads         chan unloadRequest
 	closing         bool // 關機中，不再接受玩家；僅限 Run() 的 goroutine 存取
 
-	auth          Authenticator // nil 表示未啟用平台認證
-	checkOrigin   func(*http.Request) bool
+	auth        Authenticator // nil 表示未啟用平台認證
+	checkOrigin func(*http.Request) bool
+	// 以下兩欄實作「一個帳號同時只有一個工作階段」：新的工作階段須等
+	// 先前者存檔完成才能進入任何世界。僅限 Run() 的 goroutine 存取。
+	releasing      map[string]<-chan struct{} // 帳號 ID → 最近一個工作階段
+	waiting        map[*worldSession]<-chan struct{}
+	ready          chan sessionReady
+	releaseTimeout time.Duration
+
 	tokenRequests chan chan []string
 	kicks         chan kickRequest
 
@@ -61,6 +69,10 @@ func NewHub(d *driver.Driver) *Hub {
 		checkOrigin:     OriginPolicy(nil),
 		tokenRequests:   make(chan chan []string),
 		kicks:           make(chan kickRequest),
+		releasing:       make(map[string]<-chan struct{}),
+		waiting:         make(map[*worldSession]<-chan struct{}),
+		ready:           make(chan sessionReady),
+		releaseTimeout:  defaultReleaseTimeout,
 		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 		defaultWorld:    rt,
@@ -84,6 +96,10 @@ func NewGatewayHub(reg *gateway.Registry) *Hub {
 		checkOrigin:     OriginPolicy(nil),
 		tokenRequests:   make(chan chan []string),
 		kicks:           make(chan kickRequest),
+		releasing:       make(map[string]<-chan struct{}),
+		waiting:         make(map[*worldSession]<-chan struct{}),
+		ready:           make(chan sessionReady),
+		releaseTimeout:  defaultReleaseTimeout,
 		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 	}
@@ -154,10 +170,27 @@ func (h *Hub) attachWorld(client *Client, rt gateway.WorldRuntime) {
 		h.detachWorld(client, true)
 	}
 
-	session := &worldSession{rt: rt, worldID: rt.WorldID()}
+	session := &worldSession{rt: rt, worldID: rt.WorldID(), released: make(chan struct{})}
 	client.session = session
 	client.WorldID = session.worldID
 
+	// 只有平台帳號需要跨世界排序：同一帳號可能在另一個世界或另一條連線上
+	var prev <-chan struct{}
+	if account := client.Account.ID; account != "" {
+		prev = h.releasing[account]
+		h.releasing[account] = session.released
+	}
+	if prev == nil || isClosed(prev) {
+		h.postAttach(client, session)
+		return
+	}
+	h.waiting[session] = prev
+	go h.awaitRelease(client.ID, session, prev, h.releaseTimeout)
+}
+
+func (h *Hub) postAttach(client *Client, session *worldSession) {
+	session.posted = true
+	rt := session.rt
 	// 於 Hub goroutine 複製欄位，worker 不得讀取可變的 Client 狀態
 	sid, username, lang := client.ID, client.Username, client.Language
 	onOutput := h.makeOutputCallback(client, session)
@@ -178,6 +211,7 @@ func (h *Hub) attachWorld(client *Client, rt gateway.WorldRuntime) {
 		})
 		if err != nil {
 			log.Printf("⚠️ 世界 %s 拒絕了 %s 的連線: %v", session.worldID, username, err)
+			session.release()
 			h.ended <- sessionEnded{sid: sid, session: session, err: err}
 			return
 		}
@@ -197,12 +231,19 @@ func (h *Hub) detachWorld(client *Client, notify bool) {
 	}
 
 	session.close()
-	h.worker(session.worldID).post(func() {
-		if session.pConn != nil {
-			session.rt.DetachSession(session.pConn)
-			session.pConn = nil
-		}
-	})
+	if !session.posted {
+		// 尚在等待先前的存檔：沒有東西可卸下，但不能讓下一個工作階段跳過等待
+		session.releaseAfter(h.waiting[session])
+		delete(h.waiting, session)
+	} else {
+		h.worker(session.worldID).post(func() {
+			defer session.release()
+			if session.pConn != nil {
+				session.rt.DetachSession(session.pConn)
+				session.pConn = nil
+			}
+		})
+	}
 	if notify {
 		h.sendToClient(client, Message{
 			Type:    "world_left",
@@ -318,6 +359,7 @@ func (h *Hub) Run() {
 				if session.pConn != nil && !session.pConn.IsActive() {
 					session.pConn.Shutdown()
 					session.pConn = nil
+					session.release()
 					h.ended <- sessionEnded{sid: sid, session: session}
 				}
 			})
@@ -348,6 +390,9 @@ func (h *Hub) Run() {
 				h.sendLobbyState(client)
 			}
 
+		case ev := <-h.ready:
+			h.handleReady(ev)
+
 		case reply := <-h.tokenRequests:
 			reply <- h.liveTokens()
 
@@ -361,6 +406,14 @@ func (h *Hub) Run() {
 			h.deliverChatToWorlds(chat)
 
 		case client := <-h.register:
+			// 一個帳號同時只有一個工作階段：新連線取代舊連線
+			if client.Account.ID != "" {
+				for _, other := range h.clients {
+					if other.Account.ID == client.Account.ID {
+						h.drop(other, "session_replaced", "此帳號已在其他地方登入")
+					}
+				}
+			}
 			h.clients[client.ID] = client
 
 			h.sendToClient(client, Message{
