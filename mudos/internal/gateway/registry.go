@@ -124,6 +124,13 @@ func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, 
 		logPath = filepath.Join(cfg.LogDir, worldID)
 	}
 
+	// 必須在 driver.New 之前檢查：它會建立資料目錄
+	if dataPath != "" {
+		if err := manifest.CheckIdentity(mf, dirName, dataPath, cfg.DataDir); err != nil {
+			return err
+		}
+	}
+
 	var drv *driver.Driver
 	defer func() {
 		if rec := recover(); rec != nil {
@@ -151,6 +158,12 @@ func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, 
 	log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", worldID, mf.Name, worldDir, dataPath)
 	if err := drv.Start(); err != nil {
 		return fmt.Errorf("start world %s: %w", worldID, err)
+	}
+
+	if dataPath != "" {
+		if err := manifest.SaveIdentity(mf, dirName, dataPath); err != nil {
+			return fmt.Errorf("save world identity %s: %w", worldID, err)
+		}
 	}
 
 	return reg.Register(NewDriverRuntime(mf, drv, worldDir))

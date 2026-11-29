@@ -35,13 +35,23 @@ func main() {
 
 	log.Printf("正在初始化 WebMUD 伺服器 (%s 模式)...", *mudlib)
 
-	if err := checkManifest(*mudlib); err != nil {
+	worldManifest, err := checkManifest(*mudlib)
+	if err != nil {
 		log.Fatalf("❌ 無法啟動世界: %v", err)
 	}
 
 	resolvedData := *dataDir
 	if resolvedData == "" {
 		resolvedData = resolveDefaultDataPath(*mudlib)
+	}
+
+	// 單一世界模式沒有 data 根目錄可掃描，只比對資料目錄自身的紀錄
+	worldDirName := filepath.Base(filepath.Clean(*mudlib))
+	recordIdentity := worldManifest != nil && resolvedData != ""
+	if recordIdentity {
+		if err := manifest.CheckIdentity(*worldManifest, worldDirName, resolvedData, ""); err != nil {
+			log.Fatalf("❌ 無法啟動世界: %v", err)
+		}
 	}
 
 	// 1. 準備 MUD 引擎配置
@@ -79,6 +89,12 @@ func main() {
 	}
 	log.Println("MUD 引擎啟動成功！")
 
+	if recordIdentity {
+		if err := manifest.SaveIdentity(*worldManifest, worldDirName, resolvedData); err != nil {
+			log.Printf("⚠️ 無法寫入世界身分紀錄: %v", err)
+		}
+	}
+
 	// 4. 初始化 WebSocket 與 P2P 信令中心
 	hub := signaling.NewHub(d)
 	go hub.Run()
@@ -103,7 +119,7 @@ func main() {
 
 	// 7. 啟動 Web 伺服器
 	log.Printf("Web 伺服器監聽中 :%s\n", *port)
-	err := http.ListenAndServe(":"+*port, nil)
+	err = http.ListenAndServe(":"+*port, nil)
 	if err != nil {
 		panic(err)
 	}
@@ -216,18 +232,19 @@ func setupStaticServer(mudlib, common string) {
 
 // checkManifest 驗證世界的 manifest。沒有 manifest 的 mudlib（如 testlib、嵌入式 mudlib）照舊可用。
 // 單一世界模式沒有其他世界可退，manifest 不合格時不啟動。
-func checkManifest(mudlibPath string) error {
+// 沒有 manifest 時回傳 (nil, nil)。
+func checkManifest(mudlibPath string) (*manifest.Manifest, error) {
 	mf, err := manifest.Load(mudlibPath, filepath.Base(filepath.Clean(mudlibPath)))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, warning := range mf.Warnings {
 		log.Printf("⚠️ manifest: %s", warning)
 	}
-	return nil
+	return &mf, nil
 }
 
 // resolveDefaultDataPath 預設將可寫入的資料目錄放在與 mudlib/ 同層的 data/<world_id>/
