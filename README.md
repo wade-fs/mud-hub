@@ -50,13 +50,13 @@ The unified entry point allows running any mudlib with appropriate flags.
 
 ```bash
 # Option 1: Run the standard Modern MUD
-./bin/fsmud
+./bin/fsmud -platform-auth=false   # legacy root fsmud/
 
 # Option 2: Run the Legacy FS MUD (Requires -legacy flag for compatibility)
-./bin/fs -mudlib fs -master /adm/obj/master.c -legacy
+./bin/fs -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy
 
 # Option 3: Run using the pure driver (Reads from disk)
-./bin/mudscript -mudlib fsmud -master master.c
+./bin/mudscript -platform-auth=false -mudlib fsmud -master master.c
 ```
 
 **Common Command Flags:**
@@ -68,13 +68,13 @@ The unified entry point allows running any mudlib with appropriate flags.
 
 ### 🚀 Quick Start
 
-1. **Start Server**: `./bin/fsmud`
-2. **Login**: Open browser to `http://localhost:8080`.
-3. **Explore**: Enter your ID and follow the guide to choose your **Race** and **Nature**.
+1. **Start Server**: `make mud && ./bin/mud -worlds mudlib/worlds -common mudlib/common -data data`
+2. **Login**: Open browser to `http://localhost:8080` and register a platform account.
+3. **Explore**: Follow the guide to choose your **Race** and **Nature**.
 
 ### 🔐 Platform accounts
 
-One account for all worlds on a server, with a separate character in each. It is **off by default**; start with `-platform-auth`. The first player no longer becomes an administrator: create admins with `platformctl` and pass `-admins`. See [docs/platform-accounts.md](docs/platform-accounts.md) (Traditional Chinese).
+One account for all worlds on a server, with a separate character in each. It is **on by default**; `-platform-auth=false` keeps only each world's own login. The first player no longer becomes an administrator: create admins with `platformctl` and pass `-admins`. The legacy mudlibs in the repository root need `-platform-auth=false`. See [docs/platform-accounts.md](docs/platform-accounts.md) (Traditional Chinese).
 
 ### 🌌 Federation
 

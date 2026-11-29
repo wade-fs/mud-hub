@@ -119,7 +119,7 @@ test-go:
 
 test-driver: mudscript
 	@echo "🧪 Running MudScript Core Tests on driver in isolation..."
-	@MUD_TEST_MODE=1 $(OUT)/mudscript -mudlib testlib -master master.c --hub none 2>&1 | tee test-driver.txt
+	@MUD_TEST_MODE=1 $(OUT)/mudscript -platform-auth=false -mudlib testlib -master master.c --hub none 2>&1 | tee test-driver.txt
 
 test: test-driver
 
@@ -133,7 +133,7 @@ run-mud: log
 run-fs: log
 	@ [ ! -f bin/mudscript ] && make mudscript || true
 	@echo "🚀 Starting Legacy FS MudScript Server..."
-	@ ./bin/mudscript -mudlib fs -master /adm/obj/master.c -legacy 2>&1 | tee log/run-fs.txt
+	@ ./bin/mudscript -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy 2>&1 | tee log/run-fs.txt
 
 # 執行 Legacy FS 登入測試
 test-fs: log

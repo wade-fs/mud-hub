@@ -29,12 +29,13 @@ COPY --from=builder /app/bin/mudscript /app/bin/mudscript
 COPY --from=builder /app/fs /app/fs
 COPY --from=builder /app/forgotten-space /app/forgotten-space
 
+# 舊版世界不支援平台帳號，自帶的網頁也沒有平台登入畫面，因此關閉平台認證
 # 建立啟動腳本：同時啟動 fs (port 4000) 與 forgotten-space (port 7864)
 RUN printf '#!/bin/sh\n\
 echo "🚀 Starting Legacy FS on port 4000..."\n\
-./bin/mudscript -mudlib fs -master /adm/obj/master.c -legacy --port 4000 &\n\
+./bin/mudscript -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy --port 4000 &\n\
 echo "🚀 Starting Forgotten Space on port 7864..."\n\
-./bin/mudscript -mudlib forgotten-space -master master.c --port 7864 &\n\
+./bin/mudscript -platform-auth=false -mudlib forgotten-space -master master.c --port 7864 &\n\
 wait -n\n\
 exit $?\n' > /app/start.sh && chmod +x /app/start.sh
 

@@ -31,7 +31,7 @@
 
 ## 4. 本機連結至雲端 Hub
 ```bash
-./bin/fsmud -federation-url wss://<your-username>-<space-name>.hf.space/federation
+./bin/fsmud -platform-auth=false -federation-url wss://<your-username>-<space-name>.hf.space/federation
 ```
 開放加入的風險與其他設定見 [Federation](federation.md)。
 

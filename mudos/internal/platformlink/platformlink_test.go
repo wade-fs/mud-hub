@@ -2,6 +2,7 @@ package platformlink
 
 import (
 	"encoding/json"
+	"flag"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -344,6 +345,17 @@ func TestPlatformAccountsInRealWorlds(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPlatformAuthIsOnByDefault(t *testing.T) {
+	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	o := RegisterFlags(fs)
+	if err := fs.Parse(nil); err != nil {
+		t.Fatal(err)
+	}
+	if !o.Enabled || !o.Registration || o.Admins != "" {
+		t.Fatalf("defaults: %+v", o)
 	}
 }
 

@@ -29,7 +29,7 @@ type Options struct {
 
 func RegisterFlags(fs *flag.FlagSet) *Options {
 	o := &Options{}
-	fs.BoolVar(&o.Enabled, "platform-auth", false, "require a platform account to play")
+	fs.BoolVar(&o.Enabled, "platform-auth", true, "require a platform account to play; -platform-auth=false keeps each world's own login only")
 	fs.StringVar(&o.Accounts, "platform-accounts", "", "platform account file (default: platform/accounts.json beside the world data)")
 	fs.BoolVar(&o.Registration, "platform-registration", true, "allow anyone to register a platform account")
 	fs.StringVar(&o.Admins, "admins", "", "comma separated admin account names; create them with platformctl")
@@ -134,7 +134,7 @@ func Start(cfg Config) (*Service, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	go cfg.Hub.SweepSessions(ctx, sweepInterval, s.trigger)
-	log.Printf("🔐 平台認證已啟用（帳號檔 %s，開放註冊=%v）", path, cfg.Registration)
+	log.Printf("🔐 平台認證已啟用（帳號檔 %s，開放註冊=%v）。若網頁沒有平台登入畫面（舊版 mudlib 自帶的網頁），請加 -platform-auth=false", path, cfg.Registration)
 	return s, nil
 }
 

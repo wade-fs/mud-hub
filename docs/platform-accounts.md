@@ -6,11 +6,11 @@
 
 ## 啟用
 
-**預設關閉。** 未加 `-platform-auth` 時，各世界仍使用自己的帳號密碼，平台沒有身分概念。`cmd/mud` 與 `cmd/fsmud` 選項相同：
+**預設啟用。** 玩家需先註冊或登入平台帳號。以 `-platform-auth=false` 關閉後，各世界只使用自己的帳號密碼，平台沒有身分概念。`cmd/mud` 與 `cmd/fsmud` 選項相同：
 
 | 選項 | 預設 | 說明 |
 |---|---|---|
-| `-platform-auth` | `false` | 要求平台帳號才能連線 |
+| `-platform-auth` | `true` | 要求平台帳號才能連線 |
 | `-platform-accounts` | 見下 | 帳號檔路徑 |
 | `-platform-registration` | `true` | 是否開放任何人註冊 |
 | `-admins` | 空 | 管理者帳號名稱，逗號分隔。需搭配 `-platform-auth` |
@@ -25,13 +25,17 @@
    platformctl -accounts <帳號檔> create <帳號>
    ```
    原始碼建置：`cd mudos && go run ./cmd/platformctl ...`。容器映像內為 `./bin/platformctl`，用 `docker exec -i` 執行。
-2. 啟動時加上 `-platform-auth -admins <帳號>`。
+2. 啟動時加上 `-admins <帳號>`。
 
 `-admins` 列出的名稱不能自行註冊。進入支援的世界時角色為 `god`；自清單移除並重啟後，下次進入時降級並收回 `/` 寫入權限。
 
 其他指令：`passwd`、`disable`、`enable`、`list`。停用或改密碼會撤銷工作階段，執行中的伺服器最多 10 秒後中斷該連線。
 
-**「第一位玩家自動成為管理者」已移除**（`mudlib/common` 與 `mudlib/worlds/` 下的世界）。未啟用平台認證時，目前**沒有內建方式**產生第一位管理者；需要管理者請啟用平台認證。根目錄的舊版目錄（`fsmud/`、`forgotten-space/`、`testlib/`）不支援平台帳號，仍保留舊行為。
+**「第一位玩家自動成為管理者」已移除**（`mudlib/common` 與 `mudlib/worlds/` 下的世界）。`-platform-auth=false` 時**沒有內建方式**產生第一位管理者。根目錄的舊版目錄（`fsmud/`、`forgotten-space/`、`testlib/`）仍會讓第一位玩家成為管理者。
+
+## 舊版目錄
+
+根目錄的舊版目錄不支援平台帳號；`fs/`、`forgotten-space/`、`fsmud/`、`testlib/` 自帶的網頁沒有平台登入畫面，且優先於根目錄 `web/`。以 `cmd/fsmud` 執行它們時要加 `-platform-auth=false`（**不帶參數的 `fsmud` 預設載入根目錄 `fsmud/`，也屬此類**）。根目錄 `Dockerfile` 與 Makefile 的 `run-fs`、`test-driver` 已加上。
 
 ## 帳號與工作階段
 
@@ -68,13 +72,13 @@
 
 身分由伺服器在 `logon` 前綁定到連線，腳本無法修改；腳本也無法指定其他世界。這些 efun 依目前玩家判斷身分。能寫入 LPC 的 `wizard` 屬受信任角色。
 
-`mudlib/common` 提供 `claim_platform_character()`：回傳已綁定的角色，否則以帳號名稱挑一個**沒有既有存檔**的 ID 並綁定（衝突時加 `_2`、`_3`…）。因此**啟用前建立的舊角色不會被接手**，也沒有認領流程。平台建立的角色沒有世界密碼，停用平台認證後無法登入。
+`mudlib/common` 提供 `claim_platform_character()`：回傳已綁定的角色，否則以帳號名稱挑一個**沒有既有存檔**的 ID 並綁定（衝突時加 `_2`、`_3`…）。因此**以世界密碼建立的舊角色不會被接手**，也沒有認領流程；要使用舊角色需以 `-platform-auth=false` 啟動。平台建立的角色沒有世界密碼，停用平台認證後無法登入。
 
 「帳號 → 世界 → 角色」對應以 `world_id` 為鍵存在帳號檔。只刪除世界的角色存檔時，對應仍在，下次以同一角色 ID 重新建角。
 
 ## 部署注意事項
 
 - **來源檢查一律啟用**，與 `-platform-auth` 無關。反向代理若改寫 `Host`，瀏覽器連線會收到 403，需設定 `-allowed-origins`。
-- 啟用平台認證的公開部署需要 TLS；代理需傳遞 `X-Forwarded-Proto`，Cookie 才會帶 `Secure`。此標頭僅用於決定 `Secure` 屬性。
+- 公開部署需要 TLS；代理需傳遞 `X-Forwarded-Proto`，Cookie 才會帶 `Secure`。此標頭僅用於決定 `Secure` 屬性。
 - 帳號檔要放在持久化磁碟上（容器為 `/app/data` volume）。
-- Dockerfile 的 `CMD` 沒有開啟平台認證；要啟用需自行加上 `-platform-auth`。
+- `Dockerfile.forgotten-space` 與 `Dockerfile.hub` 沿用預設值（啟用）。要有管理者，需在 `CMD` 加上 `-admins` 並用映像內的 `platformctl` 建立帳號。
