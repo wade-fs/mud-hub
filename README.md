@@ -72,6 +72,10 @@ The unified entry point allows running any mudlib with appropriate flags.
 2. **Login**: Open browser to `http://localhost:8080`.
 3. **Explore**: Enter your ID and follow the guide to choose your **Race** and **Nature**.
 
+### 🔐 Platform accounts
+
+One account for all worlds on a server, with a separate character in each. It is **off by default**; start with `-platform-auth`. The first player no longer becomes an administrator: create admins with `platformctl` and pass `-admins`. See [docs/platform-accounts.md](docs/platform-accounts.md) (Traditional Chinese).
+
 ### 🌌 Federation
 
 Servers can exchange signed messages through a hub. It is **off by default**; see [docs/federation.md](docs/federation.md) (Traditional Chinese) for setup, the security model and limits.

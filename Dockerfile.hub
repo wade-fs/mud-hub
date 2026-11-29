@@ -25,6 +25,8 @@ COPY . .
 
 # 純淨版 binary（無 CGO、無平台特定 tag）
 RUN make mudscript
+# 平台帳號管理工具（建立管理者帳號用，見 docs/platform-accounts.md）
+RUN cd mudos && CGO_ENABLED=0 go build -o ../bin/platformctl ./cmd/platformctl
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────
 FROM alpine:latest
@@ -35,6 +37,7 @@ RUN apk add --no-cache ca-certificates
 
 # Binary 與統一 Web 前端
 COPY --from=builder /app/bin/mudscript /app/bin/mudscript
+COPY --from=builder /app/bin/platformctl /app/bin/platformctl
 COPY --from=builder /app/web /app/web
 
 # 世界內容：fsmud world + common 共用層（唯讀）

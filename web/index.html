@@ -253,6 +253,23 @@
             min-height: 0;
         }
         #lobby-overlay.active { display: flex; }
+
+        #auth-overlay {
+            position: fixed; inset: 0; z-index: 900;
+            display: none; align-items: center; justify-content: center;
+            padding: 20px; overflow: auto;
+            background: radial-gradient(circle at top, #182235 0%, #0b0e14 75%);
+        }
+        #auth-overlay.active { display: flex; }
+        .auth-box { width: 100%; max-width: 340px; margin: auto; display: flex; flex-direction: column; gap: 10px; }
+        .auth-box h1 { text-align: center; font-size: 20px; }
+        .auth-box input {
+            padding: 10px 12px; font-size: 16px; border-radius: 6px;
+            border: 1px solid var(--border-color); background: #0b0e14; color: #e5e7eb;
+        }
+        .auth-box button { padding: 10px; font-size: 15px; cursor: pointer; }
+        .auth-hint { font-size: 12px; color: var(--text-muted); text-align: center; }
+        #auth-error { color: #fca5a5; text-align: center; min-height: 1.2em; }
         .lobby-box {
             width: 100%;
             max-width: 820px;
@@ -458,6 +475,7 @@
             <span id="build-version">dev</span>
         </div>
         <div id="header-tools">
+            <button class="tool-btn" id="btn-logout" style="display:none;" onclick="logout()">🚪 登出</button>
             <button class="tool-btn warn" id="btn-switch-world" style="display:none;" onclick="leaveWorld()">🌐 切換世界</button>
             <button class="tool-btn" id="btn-view-mode" onclick="toggleViewMode()" title="切換單頁刷新或終端捲動模式">📄 單頁</button>
             <button class="tool-btn mobile-only-btn" id="btn-mobile-sidebar" onclick="toggleMobileSidebar()">📍 面板</button>
@@ -495,6 +513,21 @@
     </aside>
 
     <!-- 大廳世界選擇介面：置於 Grid 中央區塊，不會被 Header 遮擋 -->
+    <div id="auth-overlay">
+        <form id="auth-form" class="auth-box" onsubmit="submitAuth('login'); return false;">
+            <h1>🔐 平台帳號</h1>
+            <div id="auth-error" role="alert"></div>
+            <div id="auth-fields" style="display:contents;">
+                <input id="auth-name" autocomplete="username" autocapitalize="none" placeholder="帳號（小寫英數與底線）" maxlength="32">
+                <input id="auth-password" type="password" autocomplete="current-password" placeholder="密碼（至少 10 個字元）">
+                <button type="submit" class="tool-btn">登入</button>
+                <button type="button" class="tool-btn" id="auth-register" onclick="submitAuth('register')">註冊新帳號</button>
+                <div class="auth-hint">各世界的角色資料彼此獨立。</div>
+            </div>
+            <button type="button" class="tool-btn" id="auth-takeover" style="display:none;" onclick="takeOverSession()">在這裡重新連線</button>
+        </form>
+    </div>
+
     <div id="lobby-overlay">
         <div class="lobby-box">
             <div class="lobby-header">
@@ -1094,7 +1127,93 @@ function sendMsg() {
     msgInput.focus();
 }
 
+// --- 平台帳號 ---
+// 伺服器未啟用平台認證時沒有 /api/auth/（回應 404），直接連線。
+let sessionReplaced = false;
+let shownAccount = ""; // 畫面上的內容屬於哪個帳號
+
+async function authState() {
+    try {
+        const res = await fetch("/api/auth/me", { cache: "no-store" });
+        if (res.status === 404) return { enabled: false };
+        const body = await res.json();
+        if (res.ok) return { enabled: true, account: body };
+        if (res.status === 401) return { enabled: true, account: null, registration: body.registration };
+    } catch (_) {}
+    return null; // 伺服器暫時無法連線
+}
+
+async function startSession() {
+    if (sessionReplaced) return;
+    const state = await authState();
+    if (!state) { setTimeout(startSession, 2000); return; }
+    if (state.enabled && !state.account) { showAuth("", state.registration); return; }
+    const name = state.enabled ? state.account.name : "";
+    if (shownAccount && shownAccount !== name) { location.reload(); return; } // 不留下前一個帳號的畫面
+    shownAccount = name;
+    hideAuth(state.enabled);
+    connect();
+}
+
+function showAuth(message, registration, replaced) {
+    document.getElementById("auth-overlay").classList.add("active");
+    document.getElementById("btn-logout").style.display = "none";
+    document.getElementById("auth-error").textContent = message || "";
+    document.getElementById("auth-fields").style.display = replaced ? "none" : "contents";
+    document.getElementById("auth-takeover").style.display = replaced ? "block" : "none";
+    if (registration !== undefined) {
+        document.getElementById("auth-register").style.display = registration ? "block" : "none";
+    }
+}
+
+function hideAuth(signedIn) {
+    document.getElementById("auth-overlay").classList.remove("active");
+    document.getElementById("btn-logout").style.display = signedIn ? "inline-block" : "none";
+}
+
+async function authPost(path, body) {
+    const res = await fetch("/api/auth/" + path, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    return { ok: res.ok, error: data.error };
+}
+
+async function submitAuth(action) {
+    const password = document.getElementById("auth-password");
+    const name = document.getElementById("auth-name").value.trim();
+    if (!name || !password.value) { document.getElementById("auth-error").textContent = "請輸入帳號與密碼"; return; }
+    try {
+        const result = await authPost(action, { name: name, password: password.value });
+        if (!result.ok) { document.getElementById("auth-error").textContent = result.error || "登入失敗"; return; }
+        password.value = "";
+        clearWorldView();
+        startSession();
+    } catch (_) {
+        document.getElementById("auth-error").textContent = "無法連線到伺服器";
+    }
+}
+
+async function logout() {
+    try {
+        const result = await authPost("logout", {});
+        if (!result.ok) throw new Error(result.error);
+    } catch (_) {
+        alert("登出失敗，請稍後再試");
+        return;
+    }
+    location.reload(); // 清掉終端機、面板與編輯器內容
+}
+
+// 另一個分頁或裝置登入同一帳號時，本頁不得自動重連，否則兩邊會互相取代
+function takeOverSession() {
+    sessionReplaced = false;
+    startSession();
+}
+
 function connect() {
+    if (ws && ws.readyState < 2) return;
     const params = new URLSearchParams(location.search);
     const reqWorld = params.get("world") || "";
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -1104,6 +1223,17 @@ function connect() {
     ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
         switch (msg.type) {
+            case "session_replaced":
+                sessionReplaced = true;
+                clearWorldView();
+                hideLobby();
+                showAuth(msg.payload || "此帳號已在其他地方登入", undefined, true);
+                return;
+
+            case "auth_required":
+                clearWorldView();
+                return; // 連線隨即關閉，由 startSession 顯示登入畫面
+
             case "welcome":
             case "peer-joined":
             case "peer-left":
@@ -1183,7 +1313,7 @@ function connect() {
     };
     ws.onclose = () => {
         currentWorldId = "";
-        setTimeout(connect, 2000);
+        if (!sessionReplaced) setTimeout(startSession, 2000);
     };
 }
 
@@ -1308,7 +1438,7 @@ syncViewModeUI();
 fetchWorlds().then(list => {
     if (!list) applyWorldTheme("");
 });
-connect();
+startSession();
 </script>
 </body>
 </html>

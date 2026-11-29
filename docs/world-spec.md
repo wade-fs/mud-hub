@@ -15,7 +15,7 @@
 | `requires.driver_api` | 選填 | 世界所需的最低 Driver API。大於 `driver.APIVersion` 則拒絕載入（舊版格式同樣檢查） |
 | `source.world_id` / `repository` / `commit` | 選填 | 預留給 Repository 功能。僅解析保存；不由 `/api/worlds` 公開 |
 | `name`、`name_en`、`description`、`rating` | 選填 | `/api/worlds` 輸出 |
-| `features` | 選填 | 物件，值可為任意 JSON |
+| `features` | 選填 | 物件，值可為任意 JSON。Gateway 只解讀 `platform_auth: true`（支援平台帳號，見 `platform-accounts.md`） |
 | `i18n_overrides` | 選填 | `語系 → 鍵 → 字串` |
 | `start_room` | 選填 | 由 `common/std/login.c` 使用（`validate_world.py` 要求必填） |
 
@@ -73,7 +73,7 @@
 - **啟動**：`gateway.LoadWorlds` 逐一載入；單一世界失敗只略過該世界。
 - **卸載**：`Hub.UnloadWorld(ctx, id)`（僅程式內呼叫，沒有遠端或遊戲內介面）。自 Registry 移除 → 線上玩家 `DetachSession`（觸發 `net_dead`）並回大廳 → 結束該世界 worker → `Driver.Stop`。停止後的 instance 不重用；目前沒有執行期重新載入，需重啟程序。
 - **關機**：收到 SIGINT / SIGTERM 後停止接受連線，對所有世界執行上述流程，上限 20 秒；第二次訊號立即結束。
-- **玩家進度是否保存取決於 MudLib 的 `net_dead`**。
+- **玩家進度是否保存取決於 MudLib 的 `net_dead`**。啟用平台認證時，同一帳號的下一條連線會等到 `net_dead` 返回才進入世界。
 - 卡住的世界（例如巢狀迴圈）逾時後放棄：其排程停止，但尚未處理的玩家可能沒有存檔。
 - 例外：單一世界模式的 LPC `shutdown()` 仍直接結束程序，**不經過**上述存檔流程。多世界模式會拒絕 `shutdown()`。
 - 啟用 Federation 時，卸載世界不會更新已公告的世界清單。
