@@ -1,0 +1,301 @@
+package federation
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"log"
+	"net/url"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+)
+
+// ClientConfig 設定節點端。零值欄位使用預設值。
+type ClientConfig struct {
+	Identity *Identity
+	// URL 是 Hub 端點，例如 wss://hub.example/federation
+	URL string
+	// Name 是顯示名稱（伺服器身分）。僅供顯示，不是經過認證的身分。
+	Name string
+	// HubID 非空時，Hub 的公鑰指紋必須相符
+	HubID string
+	// Handler 收到其他節點通過所有驗證的訊息時呼叫，依序在單一 goroutine 執行，不可長時間阻塞
+	Handler func(msg Inbound)
+
+	RatePerSecond int // 本地送出速率，預設 8（低於 Hub 的限制）
+	Burst         int // 預設 20
+	MinBackoff    time.Duration
+	MaxBackoff    time.Duration
+
+	Timing
+}
+
+// Inbound 是一則已驗證簽章、時效且非重播的遠端訊息
+type Inbound struct {
+	Envelope Envelope
+	// NodeName 是寄件節點自行宣告並經清理的名稱
+	NodeName string
+}
+
+type peer struct {
+	key  ed25519.PublicKey
+	name string
+}
+
+var (
+	ErrNotConnected = errors.New("federation: not connected")
+	ErrBusy         = errors.New("federation: send queue full or rate limited")
+)
+
+// Client 維持與 Hub 的連線。所有方法皆可並行呼叫。
+type Client struct {
+	cfg      ClientConfig
+	audience string
+	replay   *ReplayCache
+	cancel   context.CancelFunc
+	finished chan struct{}
+
+	mu    sync.Mutex
+	conn  *wsConn // nil 表示未連線
+	hubID string
+	peers map[string]peer
+	limit *RateLimiter
+}
+
+func NewClient(cfg ClientConfig) (*Client, error) {
+	u, err := url.Parse(cfg.URL)
+	if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
+		return nil, errors.New("federation: hub URL must be ws:// or wss://")
+	}
+	if cfg.Identity == nil {
+		return nil, errors.New("federation: identity is required")
+	}
+	if cfg.RatePerSecond <= 0 {
+		cfg.RatePerSecond = 8
+	}
+	if cfg.Burst <= 0 {
+		cfg.Burst = 20
+	}
+	if cfg.MinBackoff <= 0 {
+		cfg.MinBackoff = time.Second
+	}
+	if cfg.MaxBackoff <= 0 {
+		cfg.MaxBackoff = time.Minute
+	}
+	cfg.Timing.defaults()
+	return &Client{
+		cfg: cfg, audience: u.Host,
+		replay: NewReplayCache(200_000, 4_000),
+		peers:  map[string]peer{},
+		limit:  NewRateLimiter(cfg.RatePerSecond, cfg.Burst),
+	}, nil
+}
+
+// Start 在背景連線，中斷時以遞增間隔重連，直到 Stop
+func (c *Client) Start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	c.cancel, c.finished = cancel, make(chan struct{})
+	go c.run(ctx)
+}
+
+// Stop 中斷連線並等待背景工作結束。可重複呼叫。
+func (c *Client) Stop() {
+	if c.cancel == nil {
+		return
+	}
+	c.cancel()
+	<-c.finished
+}
+
+func (c *Client) run(ctx context.Context) {
+	defer close(c.finished)
+	backoff := c.cfg.MinBackoff
+	for ctx.Err() == nil {
+		started := time.Now()
+		err := c.session(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		// 穩定連線過一段時間後，重新從最短間隔開始
+		if time.Since(started) > c.cfg.MaxBackoff {
+			backoff = c.cfg.MinBackoff
+		}
+		log.Printf("📡 federation: 與 Hub 中斷 (%v)，%s 後重連", err, backoff)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, c.cfg.MaxBackoff)
+	}
+}
+
+// session 執行一次連線：握手後讀取訊息直到中斷
+func (c *Client) session(ctx context.Context) error {
+	dialCtx, cancelDial := context.WithTimeout(ctx, c.cfg.HandshakeTimeout)
+	defer cancelDial()
+	ws, _, err := websocket.DefaultDialer.DialContext(dialCtx, c.cfg.URL, nil)
+	if err != nil {
+		return err
+	}
+	// Stop 時立即關閉，使阻塞中的讀取返回
+	stopClose := context.AfterFunc(ctx, func() { ws.Close() })
+	defer stopClose()
+	defer ws.Close()
+
+	ws.SetReadLimit(MaxFrameBytes)
+	deadline := time.Now().Add(c.cfg.HandshakeTimeout)
+	_ = ws.SetReadDeadline(deadline)
+	_ = ws.SetWriteDeadline(deadline)
+
+	var challenge Challenge
+	if err := ws.ReadJSON(&challenge); err != nil {
+		return err
+	}
+	hello, err := Answer(c.cfg.Identity, challenge, c.audience, c.cfg.Name, c.cfg.HubID)
+	if err != nil {
+		return err
+	}
+	if err := ws.WriteJSON(hello); err != nil {
+		return err
+	}
+	var welcome Welcome
+	if err := ws.ReadJSON(&welcome); err != nil {
+		return err
+	}
+	if welcome.NodeID != c.cfg.Identity.NodeID() {
+		return ErrHandshake
+	}
+
+	hubKey := ed25519.PublicKey(challenge.HubKey)
+	conn := newWSConn(ws, c.cfg.Timing, sendQueueSize, nil)
+	c.mu.Lock()
+	c.conn, c.hubID, c.peers = conn, NodeID(hubKey), map[string]peer{}
+	c.mu.Unlock()
+	log.Printf("📡 federation: 已連上 Hub %s，本機節點 ID %s", NodeID(hubKey), welcome.NodeID)
+	defer func() {
+		conn.close()
+		c.mu.Lock()
+		c.conn, c.peers = nil, map[string]peer{}
+		c.mu.Unlock()
+	}()
+
+	for {
+		raw, err := conn.read()
+		if err != nil {
+			return err
+		}
+		c.receive(raw, hubKey, time.Now())
+	}
+}
+
+// receive 重新驗證每則訊息：不必信任 Hub 沒有竄改或重播
+func (c *Client) receive(raw []byte, hubKey ed25519.PublicKey, now time.Time) {
+	hubID := NodeID(hubKey)
+	// Hub 的公鑰也可能同時是一個節點（Hub 伺服器自己連入），依訊息類型區分
+	env, err := Open(raw, func(id string) (ed25519.PublicKey, bool) {
+		if id == hubID {
+			return hubKey, true
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		p, ok := c.peers[id]
+		return p.key, ok
+	}, now)
+	if err == nil {
+		err = c.replay.Accept(env, now)
+	}
+	if err != nil {
+		log.Printf("⚠️ federation: 丟棄訊息: %v", err)
+		return
+	}
+	self := c.cfg.Identity.NodeID()
+	if env.To.NodeID != self && env.To.NodeID != Broadcast {
+		return
+	}
+
+	switch {
+	case env.From.NodeID == hubID && SentByHub(env.Type):
+		c.control(env)
+	case SentByNode(env.Type):
+		c.mu.Lock()
+		p, ok := c.peers[env.From.NodeID]
+		c.mu.Unlock()
+		if ok && c.cfg.Handler != nil {
+			c.cfg.Handler(Inbound{Envelope: env, NodeName: p.name})
+		}
+	default:
+		log.Printf("⚠️ federation: 節點不可發出 %s，丟棄", env.Type)
+	}
+}
+
+func (c *Client) control(env Envelope) {
+	if env.Type == TypeError {
+		var p ErrorPayload
+		if json.Unmarshal(env.Payload, &p) == nil {
+			log.Printf("⚠️ federation: Hub 拒絕訊息 %s: %s", CleanText(p.MessageID, 64), CleanText(p.Code, 32))
+		}
+		return
+	}
+	var p NodePayload
+	if json.Unmarshal(env.Payload, &p) != nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch env.Type {
+	case TypeNodeOnline:
+		// 公鑰必須與宣稱的 ID 相符
+		if len(p.PublicKey) == ed25519.PublicKeySize && NodeID(p.PublicKey) == p.NodeID {
+			c.peers[p.NodeID] = peer{key: p.PublicKey, name: CleanText(p.Name, MaxNameRunes)}
+		}
+	case TypeNodeOffline:
+		delete(c.peers, p.NodeID)
+	}
+}
+
+// Send 簽章並排入送出佇列。永不阻塞：未連線、超速或佇列已滿時回傳錯誤並丟棄訊息。
+func (c *Client) Send(to Address, fromWorld, msgType string, payload any) error {
+	if !SentByNode(msgType) {
+		return ErrMalformed
+	}
+	now := time.Now()
+	env, err := NewEnvelope(Address{WorldID: fromWorld}, to, msgType, payload, now)
+	if err != nil {
+		return err
+	}
+	frame, err := Seal(c.cfg.Identity, env)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.conn == nil {
+		return ErrNotConnected
+	}
+	if !c.limit.Allow(now) || !c.conn.send(frame) {
+		return ErrBusy
+	}
+	return nil
+}
+
+// Peers 回傳目前在線的其他節點（ID → 顯示名稱）
+func (c *Client) Peers() map[string]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string]string, len(c.peers))
+	for id, p := range c.peers {
+		out[id] = p.name
+	}
+	return out
+}
+
+// Connected 回報是否已完成握手
+func (c *Client) Connected() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.conn != nil
+}
