@@ -71,6 +71,11 @@ void get_id(string input) {
         return;
     }
     current_id = lower_case(trim(input));
+    if (!valid_account_id(current_id)) {
+        write("帳號只能使用英文字母、數字、_ 與 -，最多 32 個字元。\n" + _t("prompt_id") + " ");
+        input_to("get_id");
+        return;
+    }
     write(_t("prompt_pass") + " ");
     input_to("get_pass", 1);
 }

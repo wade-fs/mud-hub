@@ -7,6 +7,7 @@
 inherit "/std/object";
 
 string current_id;
+int pass_failures;
 string current_pass;
 string current_nick;
 string current_race;
@@ -125,8 +126,12 @@ void check_pass(string pass) {
     
     string saved_pass = user->get_password();
 
-    if (crypt(pass, saved_pass) == saved_pass || saved_pass == pass) {
-        if (saved_pass == pass) {
+    // 明文比對只用於升級舊存檔；儲存值是 bcrypt 雜湊時，輸入雜湊字串不得登入
+    int is_plain = stringp(saved_pass) && saved_pass != "" && strsrch(saved_pass, "$2") != 0;
+    int matched = is_plain ? (saved_pass == pass) : (crypt(pass, saved_pass) == saved_pass);
+
+    if (matched) {
+        if (is_plain) {
             user->set_password(crypt(pass));
             user->save();
         }
@@ -149,8 +154,14 @@ void check_pass(string pass) {
             destruct(user);
         }
     } else {
-        write("$RED$" + _t("prompt_pass_wrong") + "$NOR$" + " ");
         destruct(user);
+        pass_failures++;
+        if (pass_failures >= 5) {
+            write("$RED$密碼錯誤次數過多，連線中斷。$NOR$\n");
+            destruct(this_object());
+            return;
+        }
+        write("$RED$" + _t("prompt_pass_wrong") + "$NOR$" + " ");
         input_to("check_pass", 1);
     }
 }

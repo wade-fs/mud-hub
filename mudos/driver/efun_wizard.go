@@ -169,12 +169,13 @@ func (d *Driver) registerWizardEfuns(obj *object.LPCObject) {
 				return &object.Integer{Value: 0} // 非 Web 玩家或連線不活動
 			}
 
-			// 2. 權限檢查 (使用 ResolvePath 確保路徑正確)
+			// 2. 權限檢查，規則同 read_file
 			resolvedPath := d.ResolvePath(obj.Filename, pathStr.Value)
-			// 我們通常用 read_file 的權限檢查
-			// 由於 checkReadPermission 也是內部 helper，這裡直接調用或模仿 read_file 邏輯
-			// 為求簡化且安全，我們模仿 efun_system.go 的邏輯
-			
+			if allowed, errMsg := d.checkReadPermission(obj, resolvedPath, "read_file"); !allowed {
+				p.Send(fmt.Sprintf("\r\n⚠️ 系統安全攔截：%s\r\n", errMsg))
+				return &object.Integer{Value: 0}
+			}
+
 			// 3. 讀取檔案
 			content, err := d.ReadFile(resolvedPath)
 			if err != nil {

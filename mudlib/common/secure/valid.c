@@ -9,8 +9,26 @@ void create() {
     ::create();
 }
 
+// 玩家存檔含密碼雜湊
+private int is_save_path(string path) {
+    return path == "/data/user" || strsrch(path, "/data/user/") == 0 ||
+           path == "/data/backup" || strsrch(path, "/data/backup/") == 0;
+}
+
 mixed valid_read(string path, object user, string func) {
     if (!user || user == 0) return 1;
+
+    // 必須在任何白名單之前判斷：傳入的 user 通常是目前玩家的物件 (/std/user)，
+    // 會符合下面的 /std/ 白名單。沒有角色身分者（登入流程、系統物件）不受此限。
+    if (is_save_path(path)) {
+        mixed player = this_player();
+        if (!player || !userp(player)) player = user;
+        string player_role = player->query_role();
+        if (!stringp(player_role) || player_role == "" || player_role == "god") return 1;
+        string own = player->get_id();
+        if (stringp(own) && own != "" && path == "/data/user/" + own + ".o") return 1;
+        return "拒絕讀取：該路徑包含敏感資訊。";
+    }
 
     string creator = base_name(user);
     if (strsrch(creator, "/secure/") == 0 || strsrch(creator, "/std/") == 0 || strsrch(creator, "/daemon/") == 0) {

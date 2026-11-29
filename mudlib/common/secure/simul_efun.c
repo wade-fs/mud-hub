@@ -3,6 +3,17 @@
 
 #include "/include/ansi.h"
 
+// 帳號名稱會組成存檔路徑，只允許固定字元
+int valid_account_id(string id) {
+    string charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
+    int i;
+    if (!stringp(id) || id == "" || strlen(id) > 32) return 0;
+    for (i = 0; i < strlen(id); i++) {
+        if (strsrch(charset, substr(id, i, 1)) < 0) return 0;
+    }
+    return 1;
+}
+
 string get_name(object ob) {
     if (!ob) return "無名物";
 
