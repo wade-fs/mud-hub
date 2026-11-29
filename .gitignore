@@ -65,3 +65,9 @@ test-driver.txt
 **/platform/accounts.json*
 **/platform/.accounts-*
 node.key
+
+# worldctl 在世界目錄下產生的紀錄、暫存與備份
+.deployments/
+.staging/
+.backups/
+.worldctl.lock

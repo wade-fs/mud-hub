@@ -76,6 +76,10 @@ The unified entry point allows running any mudlib with appropriate flags.
 
 One account for all worlds on a server, with a separate character in each. It is **on by default**; `-platform-auth=false` keeps only each world's own login. The first player no longer becomes an administrator: create admins with `platformctl` and pass `-admins`. The legacy mudlibs in the repository root need `-platform-auth=false`. See [docs/platform-accounts.md](docs/platform-accounts.md) (Traditional Chinese).
 
+### 📦 World Repository
+
+`worldctl` deploys a world from a Git repository as a new, derived world; it never overwrites an existing one. **Deployed worlds are trusted code with no sandbox: review them first.** See [docs/repository.md](docs/repository.md) (Traditional Chinese).
+
 ### 🌌 Federation
 
 Servers can exchange signed messages through a hub. It is **off by default**; see [docs/federation.md](docs/federation.md) (Traditional Chinese) for setup, the security model and limits.

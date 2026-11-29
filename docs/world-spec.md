@@ -13,7 +13,7 @@
 | `mudlib_id` | 選填 | 預設同 `world_id`。`^[a-z0-9][a-z0-9._-]{0,63}$` |
 | `version` | 必填 | `MAJOR.MINOR.PATCH`。目前只顯示於 `/api/worlds`，不做版本比較 |
 | `requires.driver_api` | 選填 | 世界所需的最低 Driver API。大於 `driver.APIVersion` 則拒絕載入（舊版格式同樣檢查） |
-| `source.world_id` / `repository` / `commit` | 選填 | 預留給 Repository 功能。僅解析保存；不由 `/api/worlds` 公開 |
+| `source.world_id` / `repository` / `commit` | 選填 | 衍生世界的來源，由 `worldctl` 寫入（見 `repository.md`）。Gateway 僅解析保存；不由 `/api/worlds` 公開 |
 | `name`、`name_en`、`description`、`rating` | 選填 | `/api/worlds` 輸出 |
 | `features` | 選填 | 物件，值可為任意 JSON。Gateway 只解讀 `platform_auth: true`（支援平台帳號，見 `platform-accounts.md`） |
 | `i18n_overrides` | 選填 | `語系 → 鍵 → 字串` |
