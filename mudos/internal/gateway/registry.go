@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -55,6 +56,17 @@ func (r *Registry) Register(rt WorldRuntime) error {
 	r.order = append(r.order, rt.WorldID())
 	sort.Strings(r.order)
 	return nil
+}
+
+// Remove 將世界移出 Registry（不停止它）。停止流程由持有玩家連線的一方統籌。
+func (r *Registry) Remove(worldID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.worlds[worldID]; !ok {
+		return
+	}
+	delete(r.worlds, worldID)
+	r.order = slices.DeleteFunc(r.order, func(id string) bool { return id == worldID })
 }
 
 // Get 依 world_id 取得世界實例

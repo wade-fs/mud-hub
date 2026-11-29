@@ -2,12 +2,16 @@
 package main
 
 import (
+	"context"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"mudos/internal/gateway"
@@ -16,6 +20,12 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatalf("❌ %v", err)
+	}
+}
+
+func run() error {
 	hubURL := flag.String("hub", "none", "Signaling hub URL (set to 'none' to run without remote hub)")
 	port := flag.String("port", "8080", "HTTP server port")
 	worldsDir := flag.String("worlds", "mudlib/worlds", "directory containing world subdirectories")
@@ -37,7 +47,7 @@ func main() {
 		CleanUpInterval: 5 * time.Minute,
 	})
 	if err != nil {
-		log.Fatalf("❌ 無法啟動世界註冊表: %v", err)
+		return fmt.Errorf("無法啟動世界註冊表: %w", err)
 	}
 	defer reg.StopAll()
 
@@ -65,9 +75,11 @@ func main() {
 	gateway.RegisterHTTPHandlers(mux, reg, resolvedStatic)
 
 	log.Printf("🚀 Multi-World Gateway 就緒，已載入 %d 個世界，監聽 :%s", len(reg.List()), *port)
-	if err := http.ListenAndServe(":"+*port, mux); err != nil {
-		log.Fatalf("❌ HTTP 伺服器失敗: %v", err)
-	}
+	// SIGINT / SIGTERM（容器重新部署）時讓線上玩家存檔後再結束
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop) // 第二次訊號立即結束程序
+	return signaling.Serve(ctx, &http.Server{Addr: ":" + *port, Handler: mux}, nil, hub, signaling.ShutdownTimeout)
 }
 
 func setupGatewayP2P(reg *gateway.Registry, hub *signaling.Hub, hubURL string) {

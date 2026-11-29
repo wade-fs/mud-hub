@@ -16,23 +16,30 @@ const maxPendingJobs = 512
 // worldWorker 依 FIFO 順序執行單一世界的工作。
 // 每個世界一個，使某世界的慢指令不會阻塞 Hub 或其他世界。
 type worldWorker struct {
-	mu    sync.Mutex
-	cond  *sync.Cond
-	queue []func()
+	mu      sync.Mutex
+	cond    *sync.Cond
+	queue   []func()
+	closing bool
+	done    chan struct{} // run() 結束後關閉
 }
 
 func newWorldWorker(worldID string) *worldWorker {
-	w := &worldWorker{}
+	w := &worldWorker{done: make(chan struct{})}
 	w.cond = sync.NewCond(&w.mu)
 	go w.run(worldID)
 	return w
 }
 
 func (w *worldWorker) run(worldID string) {
+	defer close(w.done)
 	for {
 		w.mu.Lock()
-		for len(w.queue) == 0 {
+		for len(w.queue) == 0 && !w.closing {
 			w.cond.Wait()
+		}
+		if len(w.queue) == 0 {
+			w.mu.Unlock()
+			return
 		}
 		job := w.queue[0]
 		w.queue[0] = nil
@@ -48,6 +55,16 @@ func (w *worldWorker) run(worldID string) {
 			job()
 		}()
 	}
+}
+
+// quit 讓 worker 處理完已排入的工作後結束；回傳的 channel 於結束時關閉。永不阻塞。
+// 呼叫後不得再排入工作。
+func (w *worldWorker) quit() <-chan struct{} {
+	w.mu.Lock()
+	w.closing = true
+	w.mu.Unlock()
+	w.cond.Signal()
+	return w.done
 }
 
 // post 排入一定要執行的工作（進出世界等生命週期操作）。永不阻塞。

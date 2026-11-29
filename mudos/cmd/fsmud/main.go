@@ -2,15 +2,18 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"mudos"
@@ -119,10 +122,14 @@ func main() {
 
 	// 7. 啟動 Web 伺服器
 	log.Printf("Web 伺服器監聽中 :%s\n", *port)
-	err = http.ListenAndServe(":"+*port, nil)
-	if err != nil {
-		panic(err)
+	// SIGINT / SIGTERM（容器重新部署）時讓線上玩家存檔後再結束
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	context.AfterFunc(ctx, stop) // 第二次訊號立即結束程序
+	if err := signaling.Serve(ctx, &http.Server{Addr: ":" + *port}, nil, hub, signaling.ShutdownTimeout); err != nil {
+		log.Fatalf("❌ %v", err)
 	}
+	log.Println("👋 伺服器已停止")
 }
 
 func setupP2P(d *driver.Driver, hub *signaling.Hub, hubURL string) {

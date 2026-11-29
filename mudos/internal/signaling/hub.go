@@ -32,6 +32,8 @@ type Hub struct {
 	remote          chan Message // 遠端節點送入的訊息（瀏覽器無法寫入此 channel）
 	ended           chan sessionEnded
 	workers         map[string]*worldWorker // 僅限 Run() 的 goroutine 存取
+	unloads         chan unloadRequest
+	closing         bool // 關機中，不再接受玩家；僅限 Run() 的 goroutine 存取
 
 	registry     gateway.WorldRegistry
 	defaultWorld gateway.WorldRuntime
@@ -52,6 +54,7 @@ func NewHub(d *driver.Driver) *Hub {
 		usernameUpdates: make(chan usernameUpdate, 256),
 		remote:          make(chan Message, 256),
 		ended:           make(chan sessionEnded, 256),
+		unloads:         make(chan unloadRequest),
 		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 		defaultWorld:    rt,
@@ -71,6 +74,7 @@ func NewGatewayHub(reg *gateway.Registry) *Hub {
 		usernameUpdates: make(chan usernameUpdate, 256),
 		remote:          make(chan Message, 256),
 		ended:           make(chan sessionEnded, 256),
+		unloads:         make(chan unloadRequest),
 		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 	}
@@ -267,6 +271,9 @@ func (h *Hub) sendLobbyState(client *Client) {
 }
 
 func (h *Hub) resolveWorld(worldID string) (gateway.WorldRuntime, bool) {
+	if h.closing {
+		return nil, false
+	}
 	if worldID == "" {
 		if h.defaultWorld != nil {
 			return h.defaultWorld, true
@@ -330,6 +337,9 @@ func (h *Hub) Run() {
 				h.sendLobbyState(client)
 			}
 
+		case req := <-h.unloads:
+			h.handleUnload(req)
+
 		case msg := <-h.remote:
 			h.deliverChatToWorlds(msg.Username, msg.Payload)
 
@@ -343,7 +353,10 @@ func (h *Hub) Run() {
 			})
 
 			if !client.IsP2P {
-				if h.defaultWorld != nil {
+				if h.closing {
+					client.WorldID = ""
+					h.sendToClient(client, Message{Type: "world_error", From: "system", To: client.ID, Payload: "server is shutting down"})
+				} else if h.defaultWorld != nil {
 					h.attachWorld(client, h.defaultWorld)
 				} else if client.WorldID != "" {
 					if rt, ok := h.resolveWorld(client.WorldID); ok {
@@ -520,6 +533,9 @@ func (h *Hub) DeliverRemoteChat(sender, content string) {
 // deliverChatToWorlds 是本機與遠端聊天共用的唯一扇出路徑（僅限 Run() 的 goroutine 呼叫）
 func (h *Hub) deliverChatToWorlds(sender, content string) {
 	var targets []gateway.WorldRuntime
+	if h.closing {
+		return
+	}
 	if h.defaultWorld != nil {
 		targets = []gateway.WorldRuntime{h.defaultWorld}
 	} else if reg, ok := h.registry.(*gateway.Registry); ok && reg != nil {
