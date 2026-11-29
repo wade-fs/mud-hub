@@ -76,7 +76,6 @@ void get_id(string input) {
 }
 
 void get_pass(string input) {
-    string hashed = crypt(input, 0);
     string save_path = "/data/user/" + current_id + ".o";
 
     if (file_size(save_path) > 0) {
@@ -88,7 +87,9 @@ void get_pass(string input) {
             destruct(this_object());
             return;
         }
-        if (user->query_password() != hashed) {
+        // crypt(明文, 雜湊) 相符時回傳該雜湊，否則回傳 0
+        string saved = user->query_password();
+        if (!stringp(saved) || saved == "" || crypt(input, saved) != saved) {
             destruct(user);
             write(_t("prompt_pass_wrong") + "\n");
             destruct(this_object());
@@ -112,15 +113,15 @@ void get_pass(string input) {
         }
         destruct(this_object());
     } else {
-        current_pass = hashed;
+        // bcrypt 每次雜湊結果不同，不可用兩次雜湊互相比對
+        current_pass = crypt(input);
         write("建立新帳號：" + current_id + "\n請再次輸入密碼確認：");
         input_to("confirm_pass", 1);
     }
 }
 
 void confirm_pass(string input) {
-    string hashed = crypt(input, 0);
-    if (hashed != current_pass) {
+    if (crypt(input, current_pass) != current_pass) {
         write("兩次輸入的密碼不一致。\n");
         destruct(this_object());
         return;

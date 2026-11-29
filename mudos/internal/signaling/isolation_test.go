@@ -88,7 +88,12 @@ func join(h *Hub, id, world string) *Client {
 
 func waitFor(t *testing.T, c *Client, typ, payload string) {
 	t.Helper()
-	deadline := time.After(2 * time.Second)
+	waitWithin(t, c, typ, payload, 2*time.Second)
+}
+
+func waitWithin(t *testing.T, c *Client, typ, payload string, limit time.Duration) {
+	t.Helper()
+	deadline := time.After(limit)
 	for {
 		select {
 		case m := <-c.Send:
