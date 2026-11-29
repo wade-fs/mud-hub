@@ -109,6 +109,7 @@ func (d *Driver) SetupEfuns(obj *object.LPCObject) {
 	d.registerReloadObjectEfun(obj)
 	d.registerInteractiveEfuns(obj)
 	d.registerFederationEfuns(obj)
+	d.registerPlatformEfuns(obj)
 	d.registerBufferEfuns(obj)
 	d.registerBitEfuns(obj)
 	d.registerWizardEfuns(obj)

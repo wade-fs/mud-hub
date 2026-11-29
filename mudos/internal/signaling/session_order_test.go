@@ -43,9 +43,9 @@ func (s *slowSave) DetachSession(p *driver.PlayerConnection) {
 	s.fakeRuntime.DetachSession(p)
 }
 
-func (s *slowSave) AttachSession(sid, user, lang string, out func(string), attached func()) (*driver.PlayerConnection, error) {
+func (s *slowSave) AttachSession(sid, user, lang string, identity *driver.PlatformIdentity, out func(string), attached func()) (*driver.PlayerConnection, error) {
 	s.log.add("enter:" + s.id + ":" + sid)
-	return s.fakeRuntime.AttachSession(sid, user, lang, out, attached)
+	return s.fakeRuntime.AttachSession(sid, user, lang, identity, out, attached)
 }
 
 func orderHub(t *testing.T) (*Hub, *eventLog, chan struct{}) {

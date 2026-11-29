@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"mudos/driver"
 	"mudos/internal/federation"
 	"mudos/internal/gateway"
 	"mudos/internal/platform"
@@ -109,6 +110,21 @@ func Start(cfg Config) (*Service, error) {
 		if !found {
 			log.Printf("⚠️ 管理者帳號 %q 尚未建立: platformctl -accounts %s create %s", name, path, name)
 		}
+	}
+
+	for _, rt := range cfg.Worlds {
+		manifest := rt.Manifest()
+		if enabled, _ := manifest.Features["platform_auth"].(bool); !enabled {
+			log.Printf("ℹ️ 世界 %s 未宣告 features.platform_auth：平台登入後仍使用該世界自己的登入", manifest.WorldID)
+			continue
+		}
+		drv, worldID := rt.Driver(), manifest.WorldID
+		drv.Exec(func() {
+			drv.Platform = &driver.PlatformCharacters{
+				Character: func(account string) (string, error) { return store.Character(account, worldID) },
+				Bind:      func(account, character string) error { return store.BindCharacter(account, worldID, character) },
+			}
+		})
 	}
 
 	cfg.Hub.RequireAuth(func(token string) (signaling.Account, bool) {

@@ -78,6 +78,8 @@ type Driver struct {
 	// 🚀 P2P 整合
 	// FederationChat 送出目前玩家的跨服聊天，不得阻塞；回傳是否已受理。由伺服器程式設定。
 	FederationChat func(sender, text string) bool
+	// Platform 非 nil 表示本世界支援平台帳號（manifest features.platform_auth）
+	Platform *PlatformCharacters
 	// FederationPeers 回傳目前在線的其他伺服器
 	FederationPeers func() []FederationPeer
 	OnUsernameUpdate func(sid string, newName string)

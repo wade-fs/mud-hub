@@ -37,7 +37,7 @@ func (f *fakeRuntime) SetCallbacks(func(string, string), func(string)) {}
 func (f *fakeRuntime) SaveWebFile(*driver.PlayerConnection, string, string) (bool, string, string) {
 	return true, "", ""
 }
-func (f *fakeRuntime) AttachSession(sid, user, lang string, out func(string), attached func()) (*driver.PlayerConnection, error) {
+func (f *fakeRuntime) AttachSession(sid, user, lang string, _ *driver.PlatformIdentity, out func(string), attached func()) (*driver.PlayerConnection, error) {
 	p := driver.NewPlayerConnection(nil, nil)
 	f.mu.Lock()
 	f.outputs[p] = out

@@ -135,18 +135,6 @@ string get_root_uid() { return "Root"; }
 string get_bb_uid()   { return "Backbone"; }
 string get_simul_efun() { return "/secure/simul_efun.c"; }
 
-int is_creator(string id) {
-    if (file_size("/data/admin_set.o") > 0) {
-        return 0;
-    }
-    mixed *files = get_dir("/data/user/*.o");
-    if (sizeof(files) == 0) {
-        write_file("/data/admin_set.o", id + "\n", 1);
-        return 1;
-    }
-    return 0;
-}
-
 void runtime_error(string err_msg, string file) {
     string log_msg = sprintf("[%s] 檔案：%s\n訊息：%s\n---\n",
                              ctime(time()), file, err_msg);

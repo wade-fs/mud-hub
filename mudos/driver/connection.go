@@ -13,6 +13,8 @@ import (
 
 type PlayerConnection struct {
 	SessionID      string // 🚀 新增：WebSocket 工作階段 ID
+	// Platform 是通過平台認證的身分。由伺服器在 logon 前設定，LPC 無法修改。
+	Platform *PlatformIdentity
 	OutputRaw      bool   // 🚀 新增：標記當前發送是否為原始 HTML
 	Conn           net.Conn
 	Object         *object.LPCObject

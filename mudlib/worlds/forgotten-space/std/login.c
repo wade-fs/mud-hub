@@ -80,8 +80,67 @@ void get_language(string input) {
     } else {
         write("\n" + "$CYN$" + _t("welcome") + "$NOR$" + "\n");
     }
+    if (query_platform_account() != "") {
+        platform_enter();
+        return;
+    }
     write("\n" + _t("prompt_id") + " ");
     input_to("get_id");
+}
+
+// 角色權限跟隨伺服器的管理者設定
+void apply_platform_role(object user) {
+    if (query_platform_account() == "") return;
+    if (query_platform_admin()) {
+        user->set_role("god");
+        user->add_write_path("/");
+    } else if (user->query_role() == "god") {
+        user->set_role("user");
+        user->remove_write_path("/");
+        user->add_write_path(user->query_save_file());
+    }
+}
+
+// 已通過平台認證：不詢問帳號密碼。沒有存檔時走本世界原有的建角流程。
+void platform_enter() {
+    current_id = claim_platform_character();
+    if (current_id == "") {
+        write("$RED$無法為此帳號建立角色。$NOR$\n");
+        destruct(this_object());
+        return;
+    }
+    if (file_size("/data/user/" + current_id + ".o") > 0) {
+        object user = clone_object("/std/user.c");
+        user->set_id(current_id);
+        user->restore();
+        enter_game(user);
+        return;
+    }
+    // 平台帳號的角色沒有世界密碼
+    current_pass = "";
+    write("請輸入您在遊戲中的暱稱：");
+    input_to("get_nickname");
+}
+
+void enter_game(object user) {
+    if (exec(user, this_object())) {
+        // 🚀 關鍵修正：不論舊檔語系為何，一律強制同步為本次登入所選語系
+        user->set_lang(browser_lang);
+        apply_platform_role(user);
+
+        user->setup();
+        if (!user->query_name()) {
+            user->set_name(user->get_id());
+        }
+
+        string msg_login = load_object("/secure/language_d.c")->translate("login_success", user->query_lang());
+        msg_login = replace_string(msg_login, "$name", user->query_name());
+        write("\n" + "$RED$" + msg_login + "$NOR$" + "\n");
+        destruct(this_object());
+    } else {
+        write("$RED$系統錯誤：無法轉移連線。$NOR$" + "\n");
+        destruct(user);
+    }
 }
 
 void get_id(string id) {
@@ -141,23 +200,7 @@ void check_pass(string pass) {
             user->save();
         }
 
-        if (exec(user, this_object())) {
-            // 🚀 關鍵修正：不論舊檔語系為何，一律強制同步為本次登入所選語系
-            user->set_lang(browser_lang);
-            
-            user->setup();
-			if (!user->query_name()) {
-                user->set_name(user->get_id());
-            }
-
-            string msg_login = load_object("/secure/language_d.c")->translate("login_success", user->query_lang());
-            msg_login = replace_string(msg_login, "$name", user->query_name());
-            write("\n" + "$RED$" + msg_login + "$NOR$" + "\n");
-            destruct(this_object());
-        } else {
-            write("$RED$系統錯誤：無法轉移連線。$NOR$" + "\n");
-            destruct(user);
-        }
+        enter_game(user);
     } else {
         destruct(user);
         pass_failures++;
@@ -285,15 +328,9 @@ void create_character() {
         }
     }
 
-    string *files = get_dir("/data/user/*.o");
-    if (!sizeof(files)) {
-        user->set_role("god");
-        user->add_write_path("/");
-        write("$MAG$【天命初臨】您是本世界第一位降臨者，已獲賜 god 管理權限！$NOR$\n");
-    } else {
-        user->set_role("user");
-        user->add_write_path(user->query_save_file());
-    }
+    user->set_role("user");
+    user->add_write_path(user->query_save_file());
+    apply_platform_role(user);
 
     finish_create_character(user);
 }

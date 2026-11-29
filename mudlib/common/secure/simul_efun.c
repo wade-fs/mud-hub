@@ -14,6 +14,23 @@ int valid_account_id(string id) {
     return 1;
 }
 
+// 回傳目前平台帳號在本世界的角色 ID；尚未綁定時以帳號名稱為基礎挑一個沒有存檔的
+// ID 並立即綁定（先佔位，避免兩個帳號同時選到同一個）。不會接手既有的存檔。
+// 失敗回傳 ""。
+string claim_platform_character() {
+    string id = query_platform_character();
+    string base = query_platform_name();
+    int i;
+    if (id != "") return id;
+    if (!valid_account_id(base)) return "";
+    for (i = 1; i <= 99; i++) {
+        id = i == 1 ? base : base + "_" + i;
+        if (file_size("/data/user/" + id + ".o") > 0) continue;
+        if (bind_platform_character(id)) return id;
+    }
+    return "";
+}
+
 string get_name(object ob) {
     if (!ob) return "無名物";
 

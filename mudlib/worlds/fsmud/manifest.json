@@ -16,6 +16,7 @@
     "cmd_talk.c"
   ],
   "features": {
+    "platform_auth": true,
     "crafting": true,
     "guild": true,
     "party": true,

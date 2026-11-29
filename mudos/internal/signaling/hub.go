@@ -185,6 +185,8 @@ func (h *Hub) attachWorld(client *Client, rt gateway.WorldRuntime) {
 		return
 	}
 	h.waiting[session] = prev
+	h.sendToClient(client, Message{Type: "mud_text", From: "system", To: client.ID, WorldID: session.worldID,
+		Payload: "⏳ 正在等待上一個工作階段存檔...\r\n"})
 	go h.awaitRelease(client.ID, session, prev, h.releaseTimeout)
 }
 
@@ -194,12 +196,16 @@ func (h *Hub) postAttach(client *Client, session *worldSession) {
 	// 於 Hub goroutine 複製欄位，worker 不得讀取可變的 Client 狀態
 	sid, username, lang := client.ID, client.Username, client.Language
 	onOutput := h.makeOutputCallback(client, session)
+	var identity *driver.PlatformIdentity
+	if a := client.Account; a.ID != "" {
+		identity = &driver.PlatformIdentity{AccountID: a.ID, Name: a.Name, Admin: a.Admin}
+	}
 
 	h.worker(session.worldID).post(func() {
 		if session.closed.Load() {
 			return
 		}
-		pConn, err := rt.AttachSession(sid, username, lang, onOutput, func() {
+		pConn, err := rt.AttachSession(sid, username, lang, identity, onOutput, func() {
 			session.ifOpen(func() {
 				h.sendToClient(client, Message{
 					Type:    "world_selected",

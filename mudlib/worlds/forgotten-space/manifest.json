@@ -17,6 +17,7 @@
     "cmd_talk.c"
   ],
   "features": {
+    "platform_auth": true,
     "json_rooms": true,
     "json_npcs": true,
     "quest_engine": true,

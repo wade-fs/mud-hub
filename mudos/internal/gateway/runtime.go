@@ -37,7 +37,7 @@ type WorldRuntime interface {
 	Manifest() WorldManifest
 	Info() WorldInfo
 	ThemeDir() string
-	AttachSession(sessionID, username, lang string, onOutput func(string), onAttached func()) (*driver.PlayerConnection, error)
+	AttachSession(sessionID, username, lang string, identity *driver.PlatformIdentity, onOutput func(string), onAttached func()) (*driver.PlayerConnection, error)
 	DetachSession(pConn *driver.PlayerConnection)
 	ProcessCommand(pConn *driver.PlayerConnection, input string)
 	SaveWebFile(pConn *driver.PlayerConnection, path, content string) (compileOK bool, resolvedPath string, errMsg string)
@@ -118,7 +118,7 @@ func (r *DriverRuntime) safeRun(op string, fn func()) (panicked bool) {
 	return false
 }
 
-func (r *DriverRuntime) AttachSession(sessionID, username, lang string, onOutput func(string), onAttached func()) (*driver.PlayerConnection, error) {
+func (r *DriverRuntime) AttachSession(sessionID, username, lang string, identity *driver.PlatformIdentity, onOutput func(string), onAttached func()) (*driver.PlayerConnection, error) {
 	if r.driver == nil {
 		return nil, fmt.Errorf("world %s driver is not initialized", r.manifest.WorldID)
 	}
@@ -126,6 +126,7 @@ func (r *DriverRuntime) AttachSession(sessionID, username, lang string, onOutput
 	pConn := driver.NewPlayerConnection(nil, nil)
 	pConn.SessionID = sessionID
 	pConn.Username = username
+	pConn.Platform = identity
 	pConn.OutputCallback = func(mudText string) {
 		defer func() { recover() }()
 		if pConn.IsActive() && onOutput != nil {
