@@ -186,7 +186,9 @@ Git 整合、Clone / Fork / Deploy（Phase 5）；Federation Envelope（Phase 3�
 - 兩個真實世界開 `-race` 跑遊玩流程（多世界與單一世界模式）：0 個 data race、0 個 RUNTIME ERROR。
 - 以 `Dockerfile.hub` 建置的映像：玩家移動後 `docker stop`，0.3 秒內以 exit code 0 結束，存檔位置為移動後的房間。修改前的執行檔收到 SIGTERM 直接終止、不存檔。
 - 提交網頁修改前：兩個執行檔與兩個 Dockerfile 映像的首頁皆正常回應。
-- 未驗證：實際遠端 Hub、實際雲端部署、瀏覽器中的 WebUI 操作、各 MudLib 的 `cmd_tests`、`Dockerfile.forgotten-space` 的 SIGTERM。
+- 各世界內建 LPC 測試（`MUD_TEST_MODE`，單一世界執行檔），與 `e4ffcf1d` 比對，失敗清單完全相同：`forgotten-space` 25 項、`fsmud` 4 項為**既有失敗**；`new_world.py` 建立的世界 58/58 通過。兩個 Overlay 測試組（含 `query_mudlib_id()` 斷言）30/30、34/34 通過。沒有觸發呼叫深度或迴圈上限。
+- 根目錄 `Dockerfile` 使用的 `fs`（`-legacy`）與 `forgotten-space`：以本機執行檔啟動，首頁回應、有登入畫面、SIGTERM 正常結束（未建置該映像；本機執行時 `web/` 存在）。
+- 未驗證：實際遠端 Hub、實際雲端部署、瀏覽器中的 WebUI 操作、根目錄 `Dockerfile` 映像、`Dockerfile.forgotten-space` 的 SIGTERM。
 
 ### 8.3 未處理
 
