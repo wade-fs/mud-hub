@@ -271,7 +271,7 @@ void get_mudlib_name(string input) {
 
     object system_d = load_object("/secure/system_d.c");
     if (system_d) {
-        system_d->set_mudlib_name(input, id);
+        system_d->set_server_identity(input, id);
     }
 
     write("$HIW$[Fantasy Space] $NOR$" + "伺服器已命名為：" + "$HIY$" + input + "$NOR$" + "，識別字為：" + "$HIY$" + id + "$NOR$" + "\n");
@@ -319,8 +319,8 @@ void create_character() {
         user->set_role("god");
         user->add_write_path("/");
         write("$MAG$【創世神】您是本服第一位玩家，已自動獲得 god 權限！$NOR$" + "\n");
-        string id = load_object("/secure/system_d.c")->query_mudlib_id();
-        write("$HIW$[Fantasy Space] $NOR$" + "本 mudlib 識別字為：" + "$HIY$" + id + "$NOR$" + "\n");
+        string id = load_object("/secure/system_d.c")->query_server_id();
+        write("$HIW$[Fantasy Space] $NOR$" + "本伺服器跨服識別字為：" + "$HIY$" + id + "$NOR$" + "\n");
         write("$HIW$[Fantasy Space] $NOR$" + "你的跨服身份為：" + "$HIY$" + user->get_id() + "@" + id + "$NOR$" + "\n");
         write("$HIW$[Fantasy Space] $NOR$" + "使用 fsgoto <mudlib_id> 連接其他伺服器。\n");
     } else {

@@ -35,16 +35,8 @@ func (d *Driver) registerP2PEfuns(obj *object.LPCObject) {
 					if p := d.GetCurrentPlayer(); p != nil {
 						sender = p.Username
 					} else {
-						// 🚀 關鍵修正：若無當前玩家，則代表是系統驅動的通訊 (如 fs_d)
-						// 這裡應該優先取用 system_d 定義的 FS_MUDLIB_ID
-						systemD, err := d.LoadObject("/secure/system_d")
-						if err == nil && systemD != nil {
-							if res := d.CallFunction(systemD, "query_mudlib_id", nil); res != nil {
-								if s, ok := res.(*object.String); ok {
-									sender = s.Value
-								}
-							}
-						}
+						// 若無當前玩家，代表是系統驅動的通訊 (如 fs_d)，以本伺服器身分發送
+						sender = d.ServerID()
 						// 備援：若連 system_d 都沒法回傳，才用 Filename
 						if sender == "" {
 							sender = obj.Filename

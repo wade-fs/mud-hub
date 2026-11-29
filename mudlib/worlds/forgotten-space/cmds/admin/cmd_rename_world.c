@@ -22,8 +22,8 @@ int main(object me, string verb, string arg) {
     if (sscanf(arg, "-global %s %s", gname, gid) == 2) {
         object system_d = load_object("/secure/system_d");
         if (system_d) {
-            system_d->set_mudlib_name(gname, gid);
-            write("$HIG$全域 MUD 重新命名為：$NOR$" + gname + " (" + gid + ")\n");
+            system_d->set_server_identity(gname, gid);
+            write("$HIG$本伺服器跨服身分改為：$NOR$" + gname + " (" + gid + ")\n");
             return 1;
         }
     }
@@ -48,7 +48,7 @@ string query_category() { return "Admin"; }
 string help() {
     return "【管理指令：rename_world】\n\n" +
            "此指令僅限 God 使用。\n\n" +
-           "1. 修改全域 MUD 名稱 (影響 P2P):\n" +
+           "1. 修改本伺服器的跨服名稱 (影響 P2P，不改變 MudLib 身分):\n" +
            "   rename_world -global <名稱> <ID>\n\n" +
            "2. 修改當前所在的創界地圖名稱:\n" +
            "   rename_world <名稱>\n";
