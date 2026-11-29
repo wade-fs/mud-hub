@@ -156,3 +156,42 @@ Git 整合、Clone / Fork / Deploy（Phase 5）；Federation Envelope（Phase 3�
 2. `mudlib_id`：**本階段就分離**（不採第 6 節的建議）。需修改 LPC。
 3. 生命週期：(a) 訊號關機 + 程式內 `Unload`。
 4. 提交：目前分支每步一個 commit，不 push；`main.go` 中使用者未提交的修改拆開、不提交。
+
+## 8. 實作結果
+
+目前行為的規格見 `docs/world-spec.md`。上方第 1 節描述的是**修改前**的狀態。
+
+| 步驟 | Commit | 主要測試 |
+|---|---|---|
+| P2-0 範本世界登入 | `5ef656f4` | `TestTemplateWorldRegisterAndLogin` |
+| P2-1 Manifest v1 | `5adceb6f` | `internal/manifest`、`TestCheckManifest` |
+| P2-1 身分分離 | `6ad5cb93` | `TestMudlibIdentityIsSeparateFromServerIdentity` |
+| P2-2 `world_id` 不可變 | `d19e2e6b` | `TestWorldIDIsImmutable`、`TestFailedWorldLeavesNoIdentityRecord` |
+| P2-3 關機與卸載 | `7ce75d85` | `TestUnloadWorld…`、`TestShutdown…`、`TestServeSavesPlayersWhenSignalled` |
+| P2-4 Overlay 規格 | `6f018014` | `TestOverlayPrecedenceAcrossAllReadPaths`、`TestIncludeDoesNotConsultDataPath` |
+| P2-5 範本與工具 | `227a3343` | 範本測試改為實際執行 `new_world.py`；`TestPythonToolRulesMatch` |
+
+另有兩個相關 commit：`8c086d77`（修正 Phase 1 引入的間歇性測試失敗）、`e17c6d8c`（專案擁有者的網頁整併修改，依其要求一併提交）。
+
+### 8.1 與方案的差異
+
+- 沒有實作明確的 `loaded → running → stopping → stopped` 狀態欄位：目前「在 Registry 中」即為執行中，移除即停止中或已停止，沒有程式需要查詢中間狀態。
+- 沒有公開 `Registry.Load`，也沒有「卸載後再載入」測試：依決定 (a) 沒有執行期載入。
+- 身分紀錄改為世界**成功啟動後**才寫入，避免啟動失敗的新世界被鎖住 `world_id`。
+- `mudlib_id` 分離：保留 `FS_MUDLIB_ID` 巨集名稱，改指向伺服器身分，跨服協議內容不變。
+
+### 8.2 驗證（最終 `HEAD`）
+
+- `go test -race -count=3 ./...` 通過；`go vet` 僅剩既有的 `parser.go:689`。
+- 兩個真實世界開 `-race` 跑遊玩流程（多世界與單一世界模式）：0 個 data race、0 個 RUNTIME ERROR。
+- 以 `Dockerfile.hub` 建置的映像：玩家移動後 `docker stop`，0.3 秒內以 exit code 0 結束，存檔位置為移動後的房間。修改前的執行檔收到 SIGTERM 直接終止、不存檔。
+- 提交網頁修改前：兩個執行檔與兩個 Dockerfile 映像的首頁皆正常回應。
+- 未驗證：實際遠端 Hub、實際雲端部署、瀏覽器中的 WebUI 操作、各 MudLib 的 `cmd_tests`、`Dockerfile.forgotten-space` 的 SIGTERM。
+
+### 8.3 未處理
+
+- 根目錄 `Dockerfile` 以 `start.sh` 啟動兩個伺服器：它不複製 `web/`；且 shell 腳本不轉送訊號給背景程序，因此該映像**得不到**關機存檔。
+- 單一世界模式的 LPC `shutdown()` 仍直接結束程序，不經過存檔流程。
+- `#include` 不查 DataPath / LogPath。
+- 範本世界的 `score` 將玩家名稱顯示為「某個東西」。
+- `fsmud/daemon/system_d.c` 看來沒有被載入（未刪除）。
