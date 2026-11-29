@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -28,6 +29,10 @@ type Options struct {
 	KeyPath   string
 	Blocklist string
 	Name      string
+
+	HubAllow     string
+	ReceiveBlock string
+	ReceiveAllow string
 }
 
 func RegisterFlags(fs *flag.FlagSet) *Options {
@@ -37,6 +42,9 @@ func RegisterFlags(fs *flag.FlagSet) *Options {
 	fs.StringVar(&o.HubID, "federation-hub-id", "", "require this hub key fingerprint")
 	fs.StringVar(&o.KeyPath, "node-key", "", "server identity key file (created if missing; back it up)")
 	fs.StringVar(&o.Blocklist, "federation-blocklist", "", "hub only: file with one blocked node id per line")
+	fs.StringVar(&o.HubAllow, "federation-hub-allow", "", "hub only: only node ids listed in this file may join")
+	fs.StringVar(&o.ReceiveBlock, "federation-receive-block", "", "ignore chat and info from node ids listed in this file")
+	fs.StringVar(&o.ReceiveAllow, "federation-receive-allow", "", "only accept chat and info from node ids listed in this file")
 	fs.StringVar(&o.Name, "federation-name", "", "display name of this server (default: server identity of the first world)")
 	return o
 }
@@ -52,11 +60,18 @@ type Config struct {
 type Service struct {
 	relay  *federation.Relay
 	client *federation.Client
+	nodeID string // 本機節點 ID；未啟用跨服通訊時為空
 }
 
 // Start 依選項啟動 Hub 與節點，並讓各世界的 federation_chat 可用
 func Start(cfg Config) (*Service, error) {
 	s := &Service{}
+	if cfg.HubAllow != "" && cfg.HubHosts == "" {
+		return nil, errors.New("-federation-hub-allow requires -federation-hub")
+	}
+	if (cfg.ReceiveBlock != "" || cfg.ReceiveAllow != "") && cfg.HubHosts == "" && cfg.URL == "" {
+		return nil, errors.New("-federation-receive-block/-allow require federation (-federation-url or -federation-hub)")
+	}
 	if cfg.HubHosts != "" || cfg.URL != "" {
 		if err := s.connect(cfg); err != nil {
 			s.Stop()
@@ -88,10 +103,40 @@ func (s *Service) connect(cfg Config) error {
 	if err := federation.CheckKeyLocation(keyPath, roots); err != nil {
 		return err
 	}
+	// 能寫清單就等於能授權節點，因此清單同樣不得位於腳本可存取之處
+	for _, path := range []string{cfg.Blocklist, cfg.HubAllow, cfg.ReceiveBlock, cfg.ReceiveAllow} {
+		if path != "" {
+			if err := federation.CheckKeyLocation(path, roots); err != nil {
+				return fmt.Errorf("federation node list: %w", err)
+			}
+		}
+	}
+	openList := func(path string, denyOnError bool) (*federation.NodeList, error) {
+		if path == "" {
+			return nil, nil
+		}
+		list, err := federation.OpenNodeList(path, denyOnError)
+		if err != nil {
+			return nil, fmt.Errorf("federation node list: %w", err)
+		}
+		return list, nil
+	}
+	hubAllow, err := openList(cfg.HubAllow, true)
+	if err != nil {
+		return err
+	}
+	var filter federation.NodeFilter
+	if filter.Block, err = openList(cfg.ReceiveBlock, false); err != nil {
+		return err
+	}
+	if filter.Allow, err = openList(cfg.ReceiveAllow, true); err != nil {
+		return err
+	}
 	identity, err := federation.LoadOrCreateIdentity(keyPath)
 	if err != nil {
 		return err
 	}
+	s.nodeID = identity.NodeID()
 	log.Printf("🔑 federation: 本機節點 ID %s（金鑰 %s，請備份）", identity.NodeID(), keyPath)
 
 	url, hubID, selfHost := cfg.URL, cfg.HubID, ""
@@ -107,12 +152,16 @@ func (s *Service) connect(cfg Config) error {
 			url, hubID = "ws://"+selfHost+Path, identity.NodeID()
 		}
 		s.relay, err = federation.NewRelay(federation.RelayConfig{
-			Identity: identity, Hosts: hosts, SelfHost: selfHost, BlocklistPath: cfg.Blocklist,
+			Identity: identity, Hosts: hosts, SelfHost: selfHost, BlocklistPath: cfg.Blocklist, Allow: hubAllow,
 		})
 		if err != nil {
 			return err
 		}
-		log.Printf("🛰️ federation: 提供 Hub 端點 %s（公開名稱 %s，開放加入）", Path, strings.Join(hosts, ", "))
+		joining := "開放加入"
+		if hubAllow != nil {
+			joining = "僅允許清單中的節點"
+		}
+		log.Printf("🛰️ federation: 提供 Hub 端點 %s（公開名稱 %s，%s）", Path, strings.Join(hosts, ", "), joining)
 	}
 
 	name := cfg.Name
@@ -133,6 +182,7 @@ func (s *Service) connect(cfg Config) error {
 	limit := newInboundLimiter()
 	s.client, err = federation.NewClient(federation.ClientConfig{
 		Identity: identity, URL: url, HubID: hubID, Name: name, Worlds: worlds, Status: status,
+		Accept: filter.Admits,
 		Handler: func(in federation.Inbound) {
 			if chat, ok := toChat(in); ok && limit.allow(chat.NodeID, time.Now()) {
 				cfg.Hub.DeliverFederationChat(chat)

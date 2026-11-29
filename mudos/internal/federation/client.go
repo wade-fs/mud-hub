@@ -29,6 +29,10 @@ type ClientConfig struct {
 	StatusInterval time.Duration // 預設 60s
 	// HubID 非空時，Hub 的公鑰指紋必須相符
 	HubID string
+	// Accept 非 nil 時決定是否接收某節點：不接收者的訊息不交給 Handler，也不出現在 Nodes()。
+	// Hub 的控制訊息不受影響。
+	// 清單可能隨時變更，因此在使用時判斷，不在節點上線時判斷。
+	Accept func(nodeID string) bool
 	// Handler 收到其他節點通過所有驗證的訊息時呼叫，依序在單一 goroutine 執行，不可長時間阻塞
 	Handler func(msg Inbound)
 
@@ -273,6 +277,10 @@ func (c *Client) receive(raw []byte, hubKey ed25519.PublicKey, now time.Time) {
 		c.recordWorld(env)
 	case env.Type == TypeNodeStatus:
 		c.recordStatus(env)
+	case !c.accepts(env.From.NodeID):
+		// 世界資訊與狀態在上面照常記錄、由 Nodes() 隱藏：它們只在節點上線時與定期公告，
+		// 若在此丟棄，解除封鎖後要等對方重新公告才看得到
+		return
 	case SentByNode(env.Type):
 		c.mu.Lock()
 		p, ok := c.peers[env.From.NodeID]
@@ -283,6 +291,10 @@ func (c *Client) receive(raw []byte, hubKey ed25519.PublicKey, now time.Time) {
 	default:
 		log.Printf("⚠️ federation: 節點不可發出 %s，丟棄", env.Type)
 	}
+}
+
+func (c *Client) accepts(nodeID string) bool {
+	return c.cfg.Accept == nil || c.cfg.Accept(nodeID)
 }
 
 func (c *Client) control(env Envelope) {
@@ -392,6 +404,12 @@ func (c *Client) recordStatus(env Envelope) {
 
 // Nodes 回傳在線的其他節點及其公告的世界，依 ID 排序
 func (c *Client) Nodes() []PeerInfo {
+	all := c.allNodes()
+	// 清單檢查可能讀檔，不在持有鎖時進行
+	return slices.DeleteFunc(all, func(n PeerInfo) bool { return !c.accepts(n.NodeID) })
+}
+
+func (c *Client) allNodes() []PeerInfo {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := make([]PeerInfo, 0, len(c.peers))

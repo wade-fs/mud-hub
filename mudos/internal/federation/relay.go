@@ -30,6 +30,8 @@ type RelayConfig struct {
 	SelfHost string
 	// BlocklistPath 每行一個 node_id，# 之後為註解。握手與心跳時重新讀取。
 	BlocklistPath string
+	// Allow 非 nil 時只讓列出的節點加入（Hub 自己的節點一律允許）。握手與心跳時檢查。
+	Allow *NodeList
 
 	MaxNodes      int // 預設 64
 	MaxPending    int // 同時進行中的握手，預設 32
@@ -179,7 +181,7 @@ func (r *Relay) handshake(ws *websocket.Conn) (*relayNode, error) {
 		return nil, err
 	}
 	id := NodeID(pub)
-	if r.blocked(id) {
+	if !r.admits(id) {
 		return nil, errors.New("federation: node is blocked")
 	}
 
@@ -205,7 +207,7 @@ func (r *Relay) handshake(ws *websocket.Conn) (*relayNode, error) {
 	if old != nil {
 		old.conn.close()
 	}
-	n.conn = newWSConn(ws, r.cfg.Timing, sendQueueSize, func() bool { return !r.blocked(id) })
+	n.conn = newWSConn(ws, r.cfg.Timing, sendQueueSize, func() bool { return r.admits(id) })
 	n.conn.send(welcome) // 佇列的第一則
 	// 在鎖內排入佇列：任何節點都會先收到 node.online，才收到該節點的訊息
 	for otherID, other := range r.nodes {
@@ -327,6 +329,19 @@ func (r *Relay) NodeCount() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return len(r.nodes)
+}
+
+// admits 回報 nodeID 是否可以加入或留在本 Hub。節點 ID 要到簽章驗證後才確定，
+// 因此未列出的連線仍會占用握手名額。
+func (r *Relay) admits(nodeID string) bool {
+	if r.blocked(nodeID) {
+		return false
+	}
+	if r.cfg.Allow == nil || nodeID == r.cfg.Identity.NodeID() {
+		return true
+	}
+	listed, ok := r.cfg.Allow.Lookup(nodeID)
+	return ok && listed
 }
 
 // blocked 讀取黑名單。檔案不存在代表沒有封鎖；其他讀取錯誤時一律拒絕。

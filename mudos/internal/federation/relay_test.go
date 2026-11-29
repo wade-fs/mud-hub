@@ -326,3 +326,49 @@ func TestRelayIdleTimeout(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestRelayAllowlist(t *testing.T) {
+	friend, stranger := newID(t), newID(t)
+	path := filepath.Join(t.TempDir(), "allow")
+	if err := os.WriteFile(path, []byte(friend.NodeID()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := OpenNodeList(path, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := startRelay(t, func(c *RelayConfig) { c.Allow, c.PingInterval = list, 50*time.Millisecond })
+
+	if ws, err := dialRaw(h, stranger, h.host); err == nil {
+		ws.Close()
+		t.Fatal("unlisted node joined")
+	}
+	// Hub 自己的節點不必列在清單中
+	self, err := dialRaw(h, h.id, h.host)
+	if err != nil {
+		t.Fatalf("hub's own node refused: %v", err)
+	}
+	defer self.Close()
+	member, err := dialRaw(h, friend, h.host)
+	if err != nil {
+		t.Fatalf("listed node refused: %v", err)
+	}
+	defer member.Close()
+
+	// 從清單移除後，在下一次心跳被中斷
+	if err := os.WriteFile(path, []byte("# empty\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = member.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		if _, _, err := member.ReadMessage(); err != nil {
+			if strings.Contains(err.Error(), "timeout") {
+				t.Fatal("removed node stayed connected")
+			}
+			break
+		}
+	}
+	if h.relay.NodeCount() > 1 {
+		t.Errorf("nodes = %d", h.relay.NodeCount())
+	}
+}
