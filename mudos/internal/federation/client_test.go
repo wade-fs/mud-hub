@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"testing"
 	"time"
@@ -186,4 +187,45 @@ func TestClientSendNeverBlocks(t *testing.T) {
 	if busy < 490 || time.Since(started) > 3*time.Second {
 		t.Fatalf("busy=%d in %s", busy, time.Since(started))
 	}
+}
+
+func TestClientsShareWorldInfo(t *testing.T) {
+	h := startRelay(t, nil)
+	a, aID, _ := startClient(t, h.url, "a", func(c *ClientConfig) {
+		c.Worlds = []WorldPayload{{WorldID: "alpha", Name: "甲界\x1b[x]"}, {WorldID: "beta", Name: "乙界"}, {WorldID: "../bad"}}
+	})
+	b, _, bGot := startClient(t, h.url, "b", nil)
+	_ = a
+	eventually(t, "world info", func() bool {
+		n := b.Nodes()
+		return len(n) == 1 && n[0].NodeID == aID.NodeID() && len(n[0].Worlds) == 2 &&
+			n[0].Worlds[0] == WorldPayload{WorldID: "alpha", Name: "甲界［x］"}
+	})
+	if len(bGot) != 0 {
+		t.Error("world.info must not reach the message handler")
+	}
+}
+
+// Hub 伺服器以迴路位址連回自己；其他節點不能使用該主機名稱
+func TestRelaySelfHostOnlyForHubKey(t *testing.T) {
+	hubID := newID(t)
+	srv := httptest.NewUnstartedServer(nil)
+	addr := srv.Listener.Addr().String()
+	relay, err := NewRelay(RelayConfig{Identity: hubID, Hosts: []string{"hub.example"}, SelfHost: addr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Config.Handler = relay
+	srv.Start()
+	t.Cleanup(func() { relay.Close(); srv.Close() })
+	h := testHub{relay: relay, id: hubID, url: "ws://" + addr, host: addr}
+
+	if _, err := dialRaw(h, newID(t), addr); err == nil {
+		t.Error("another node used the loopback host name")
+	}
+	self, err := dialRaw(h, hubID, addr)
+	if err != nil {
+		t.Fatalf("hub could not join itself: %v", err)
+	}
+	self.Close()
 }

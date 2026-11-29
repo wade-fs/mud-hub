@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"strings"
 
 	"mudos/driver"
+	"mudos/internal/federation"
 	"mudos/internal/manifest"
 	"mudos/object"
 )
@@ -42,8 +42,8 @@ type WorldRuntime interface {
 	ProcessCommand(pConn *driver.PlayerConnection, input string)
 	SaveWebFile(pConn *driver.PlayerConnection, path, content string) (compileOK bool, resolvedPath string, errMsg string)
 	CloseEditor(pConn *driver.PlayerConnection)
-	ReceiveP2PMessage(sender, content string)
-	SetCallbacks(onUsernameUpdate func(sid, newName string), onDisconnect func(sid string), onP2P func(sender, content string))
+	ReceiveFederationChat(chat FederationChat)
+	SetCallbacks(onUsernameUpdate func(sid, newName string), onDisconnect func(sid string))
 	Driver() *driver.Driver
 	Stop()
 }
@@ -256,48 +256,54 @@ func (r *DriverRuntime) CloseEditor(pConn *driver.PlayerConnection) {
 	})
 }
 
-// 舊跨服協議以聊天字串的前綴分派，沒有任何認證：可遠端建立角色、執行指令，
-// 或讓任意文字原樣輸出到玩家畫面。聊天一律不得進入這些分派。
-var legacyProtocolPrefixes = []string{"fs_session|", "fs_query|", "fs_resp|", "fs_presence|", "dist_msg|"}
-
-func isLegacyProtocol(content string) bool {
-	for _, prefix := range legacyProtocolPrefixes {
-		if strings.HasPrefix(content, prefix) {
-			return true
-		}
-	}
-	return false
+// FederationChat 是一則跨服聊天。本機訊息的 NodeID 為空。
+type FederationChat struct {
+	NodeID     string
+	ServerName string
+	FromWorld  string
+	ToWorld    string // 空字串或 "*" 表示所有世界
+	Sender     string
+	Text       string
 }
 
-func (r *DriverRuntime) ReceiveP2PMessage(sender, content string) {
-	if r.driver == nil || isLegacyProtocol(content) {
+// federationDaemon 只負責顯示。它固定由 Driver 指定，遠端無法選擇呼叫哪個物件或函式。
+const federationDaemon = "/secure/federation_d.c"
+
+// ReceiveFederationChat 是跨服文字進入 LPC 的唯一入口，所有欄位在此清理。
+func (r *DriverRuntime) ReceiveFederationChat(chat FederationChat) {
+	if r.driver == nil {
 		return
 	}
-	r.safeRun("ReceiveP2PMessage", func() {
-		interstellar, err := r.driver.LoadObject("/secure/interstellar_d.c")
-		if err != nil || interstellar == nil {
+	text := federation.CleanText(chat.Text, federation.MaxChatRunes)
+	if text == "" {
+		return
+	}
+	nodeID := federation.CleanText(chat.NodeID, 64)
+	serverName := federation.CleanText(chat.ServerName, federation.MaxNameRunes)
+	fromWorld := federation.CleanText(chat.FromWorld, 64)
+	sender := federation.CleanText(chat.Sender, federation.MaxSenderRunes)
+	r.safeRun("ReceiveFederationChat", func() {
+		daemon, err := r.driver.LoadObject(federationDaemon)
+		if err != nil || daemon == nil {
 			return
 		}
-		msgType := "chat"
-		if len(sender) >= 6 && sender[:6] == "SYSTEM" {
-			msgType = "system"
-		}
-		r.driver.CallFunction(interstellar, "receive_p2p_message", []object.Object{
+		r.driver.CallFunction(daemon, "receive_federation_chat", []object.Object{
+			&object.String{Value: nodeID},
+			&object.String{Value: serverName},
+			&object.String{Value: fromWorld},
 			&object.String{Value: sender},
-			&object.String{Value: content},
-			&object.String{Value: msgType},
+			&object.String{Value: text},
 		})
 	})
 }
 
-func (r *DriverRuntime) SetCallbacks(onUsernameUpdate func(sid, newName string), onDisconnect func(sid string), onP2P func(sender, content string)) {
+func (r *DriverRuntime) SetCallbacks(onUsernameUpdate func(sid, newName string), onDisconnect func(sid string)) {
 	if r.driver == nil {
 		return
 	}
 	r.driver.Exec(func() {
 		r.driver.OnUsernameUpdate = onUsernameUpdate
 		r.driver.OnDisconnect = onDisconnect
-		r.driver.OnP2PMessage = onP2P
 	})
 }
 

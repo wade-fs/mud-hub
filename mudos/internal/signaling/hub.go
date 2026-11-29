@@ -9,9 +9,6 @@ import (
 	"mudos/internal/gateway"
 )
 
-// localSender 標記伺服器端產生的訊息。客戶端訊息的 From 一律被覆寫為其 ID，無法偽造。
-const localSender = "local"
-
 type usernameUpdate struct {
 	sid     string
 	newName string
@@ -29,7 +26,7 @@ type Hub struct {
 	forward         chan Message
 	disconnects     chan disconnectEvent
 	usernameUpdates chan usernameUpdate
-	remote          chan Message // 遠端節點送入的訊息（瀏覽器無法寫入此 channel）
+	chats           chan gateway.FederationChat // 跨服聊天（瀏覽器無法寫入此 channel）
 	ended           chan sessionEnded
 	workers         map[string]*worldWorker // 僅限 Run() 的 goroutine 存取
 	unloads         chan unloadRequest
@@ -52,7 +49,7 @@ func NewHub(d *driver.Driver) *Hub {
 		forward:         make(chan Message, 1024),
 		disconnects:     make(chan disconnectEvent, 256),
 		usernameUpdates: make(chan usernameUpdate, 256),
-		remote:          make(chan Message, 256),
+		chats:           make(chan gateway.FederationChat, 256),
 		ended:           make(chan sessionEnded, 256),
 		unloads:         make(chan unloadRequest),
 		workers:         make(map[string]*worldWorker),
@@ -72,7 +69,7 @@ func NewGatewayHub(reg *gateway.Registry) *Hub {
 		forward:         make(chan Message, 1024),
 		disconnects:     make(chan disconnectEvent, 256),
 		usernameUpdates: make(chan usernameUpdate, 256),
-		remote:          make(chan Message, 256),
+		chats:           make(chan gateway.FederationChat, 256),
 		ended:           make(chan sessionEnded, 256),
 		unloads:         make(chan unloadRequest),
 		workers:         make(map[string]*worldWorker),
@@ -99,7 +96,6 @@ func (h *Hub) bindRuntimeCallbacks(rt gateway.WorldRuntime) {
 			default:
 			}
 		},
-		nil,
 	)
 }
 
@@ -340,8 +336,8 @@ func (h *Hub) Run() {
 		case req := <-h.unloads:
 			h.handleUnload(req)
 
-		case msg := <-h.remote:
-			h.deliverChatToWorlds(msg.Username, msg.Payload)
+		case chat := <-h.chats:
+			h.deliverChatToWorlds(chat)
 
 		case client := <-h.register:
 			h.clients[client.ID] = client
@@ -352,48 +348,28 @@ func (h *Hub) Run() {
 				Username: client.Username,
 			})
 
-			if !client.IsP2P {
-				if h.closing {
-					client.WorldID = ""
-					h.sendToClient(client, Message{Type: "world_error", From: "system", To: client.ID, Payload: "server is shutting down"})
-				} else if h.defaultWorld != nil {
-					h.attachWorld(client, h.defaultWorld)
-				} else if client.WorldID != "" {
-					if rt, ok := h.resolveWorld(client.WorldID); ok {
-						h.attachWorld(client, rt)
-					} else {
-						invalidID := client.WorldID
-						client.WorldID = ""
-						h.sendToClient(client, Message{
-							Type:    "world_error",
-							From:    "system",
-							To:      client.ID,
-							WorldID: invalidID,
-							Payload: "unknown world: " + invalidID,
-						})
-						h.sendLobbyState(client)
-					}
+			if h.closing {
+				client.WorldID = ""
+				h.sendToClient(client, Message{Type: "world_error", From: "system", To: client.ID, Payload: "server is shutting down"})
+			} else if h.defaultWorld != nil {
+				h.attachWorld(client, h.defaultWorld)
+			} else if client.WorldID != "" {
+				if rt, ok := h.resolveWorld(client.WorldID); ok {
+					h.attachWorld(client, rt)
 				} else {
+					invalidID := client.WorldID
+					client.WorldID = ""
+					h.sendToClient(client, Message{
+						Type:    "world_error",
+						From:    "system",
+						To:      client.ID,
+						WorldID: invalidID,
+						Payload: "unknown world: " + invalidID,
+					})
 					h.sendLobbyState(client)
 				}
-			}
-
-			// peer 通知只在節點之間傳送：瀏覽器的 ID 不得外洩
-			if client.IsP2P {
-				for id, peer := range h.clients {
-					if id != client.ID && peer.IsP2P {
-						h.sendToClient(peer, Message{Type: "peer-joined", From: client.ID, To: id, Username: client.Username})
-						h.sendToClient(client, Message{Type: "peer-joined", From: id, To: client.ID, Username: peer.Username})
-					}
-				}
-			}
-
-			if client.IsP2P {
-				// Run() 不可阻塞寫入自己讀取的 channel；佇列已滿時放棄這則通知
-				select {
-				case h.forward <- Message{Type: "chat", From: localSender, Username: "SYSTEM", Payload: "一個新的 MUD 伺服器節點已加入星際網路。"}:
-				default:
-				}
+			} else {
+				h.sendLobbyState(client)
 			}
 
 		case client := <-h.unregister:
@@ -403,23 +379,15 @@ func (h *Hub) Run() {
 				client.closeSend()
 			}
 
-			if client.IsP2P {
-				for id, peer := range h.clients {
-					if peer.IsP2P {
-						h.sendToClient(peer, Message{Type: "peer-left", From: client.ID, To: id, Username: client.Username})
-					}
-				}
-			}
-
 		case msg := <-h.forward:
-			if sender, ok := h.clients[msg.From]; ok && !sender.IsP2P {
+			if sender, ok := h.clients[msg.From]; ok {
 				msg.Username = sender.Username
 			}
 
 			switch msg.Type {
 			case "select_world":
 				client, ok := h.clients[msg.From]
-				if !ok || client.IsP2P {
+				if !ok {
 					continue
 				}
 				targetID := strings.TrimSpace(msg.WorldID)
@@ -481,48 +449,24 @@ func (h *Hub) Run() {
 					})
 				}
 
-			case "chat":
-				if !h.mayRelay(msg.From) {
-					continue
-				}
-				h.deliverChatToWorlds(msg.Username, msg.Payload)
-				// 原始轉送只給節點。瀏覽器只會看到各世界 LPC 處理後的訊息。
-				for _, peer := range h.clients {
-					if peer.IsP2P {
-						h.sendToClient(peer, msg)
-					}
-				}
-
-			default:
-				if !h.mayRelay(msg.From) {
-					continue
-				}
-				if peer, ok := h.clients[msg.To]; ok && peer.IsP2P {
-					h.sendToClient(peer, msg)
-				}
 			}
 		}
 	}
 }
 
-// mayRelay 僅允許本機廣播與節點連線轉送 chat 及任意訊息；瀏覽器客戶端一律丟棄。
-// 注意：這不是安全邊界，p2p=true 目前由客戶端自行宣告，節點認證屬 Federation 協議範圍。
-func (h *Hub) mayRelay(from string) bool {
-	if from == localSender {
+// DeliverFederationChat 將跨服聊天送進目標世界（本機與遠端訊息的共同路徑）。
+// 可由任何 goroutine 呼叫，永不阻塞；佇列已滿時丟棄並回傳 false。
+func (h *Hub) DeliverFederationChat(chat gateway.FederationChat) bool {
+	select {
+	case h.chats <- chat:
 		return true
+	default:
+		return false
 	}
-	sender, ok := h.clients[from]
-	return ok && sender.IsP2P
 }
 
-// DeliverRemoteChat 將遠端節點收到的訊息送進所有本機世界。
-// 可由任何 goroutine 呼叫。
-func (h *Hub) DeliverRemoteChat(sender, content string) {
-	h.remote <- Message{Type: "chat", Username: sender, Payload: content}
-}
-
-// deliverChatToWorlds 是本機與遠端聊天共用的唯一扇出路徑（僅限 Run() 的 goroutine 呼叫）
-func (h *Hub) deliverChatToWorlds(sender, content string) {
+// deliverChatToWorlds 僅限 Run() 的 goroutine 呼叫
+func (h *Hub) deliverChatToWorlds(chat gateway.FederationChat) {
 	var targets []gateway.WorldRuntime
 	if h.closing {
 		return
@@ -533,7 +477,10 @@ func (h *Hub) deliverChatToWorlds(sender, content string) {
 		targets = reg.Runtimes()
 	}
 	for _, rt := range targets {
-		if !h.worker(rt.WorldID()).tryPost(func() { rt.ReceiveP2PMessage(sender, content) }) {
+		if chat.ToWorld != "" && chat.ToWorld != "*" && chat.ToWorld != rt.Manifest().WorldID {
+			continue
+		}
+		if !h.worker(rt.WorldID()).tryPost(func() { rt.ReceiveFederationChat(chat) }) {
 			log.Printf("⚠️ 世界 %s 忙碌，丟棄一則跨界訊息", rt.WorldID())
 		}
 	}
@@ -543,14 +490,5 @@ func (h *Hub) UpdateClientUsername(id, newName string) {
 	select {
 	case h.usernameUpdates <- usernameUpdate{sid: id, newName: newName}:
 	default:
-	}
-}
-
-func (h *Hub) BroadcastChat(sender, content string) {
-	h.forward <- Message{
-		Type:     "chat",
-		From:     localSender,
-		Username: sender,
-		Payload:  content,
 	}
 }

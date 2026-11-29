@@ -10,12 +10,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
+	"mudos/internal/fedlink"
 	"mudos/internal/gateway"
-	"mudos/internal/p2p"
 	"mudos/internal/signaling"
 )
 
@@ -26,7 +25,8 @@ func main() {
 }
 
 func run() error {
-	hubURL := flag.String("hub", "none", "Signaling hub URL (set to 'none' to run without remote hub)")
+	legacyHub := flag.String("hub", "none", "已停用（保留以免既有啟動指令失敗）")
+	fedOptions := fedlink.RegisterFlags(flag.CommandLine)
 	port := flag.String("port", "8080", "HTTP server port")
 	worldsDir := flag.String("worlds", "mudlib/worlds", "directory containing world subdirectories")
 	commonDir := flag.String("common", "mudlib/common", "common mudlib overlay directory (read-only base)")
@@ -54,7 +54,9 @@ func run() error {
 	hub := signaling.NewGatewayHub(reg)
 	go hub.Run()
 
-	setupGatewayP2P(reg, hub, *hubURL)
+	if *legacyHub != "none" && *legacyHub != "" {
+		log.Println("⚠️ -hub 已停用：舊跨服通道沒有認證，已移除。跨服通訊請改用 -federation-url")
+	}
 
 	resolvedStatic := *staticDir
 	if resolvedStatic == "" {
@@ -69,6 +71,16 @@ func run() error {
 	}
 
 	mux := http.NewServeMux()
+	// 各世界資料位於 <data>/<world_id>，金鑰放在它們之外
+	fed, err := fedlink.Start(fedlink.Config{
+		Options: *fedOptions, DefaultKeyPath: filepath.Join(*dataDir, "node.key"), Port: *port,
+		Hub: hub, Worlds: reg.Runtimes(),
+	})
+	if err != nil {
+		return fmt.Errorf("無法啟動跨服通訊: %w", err)
+	}
+	defer fed.Stop()
+	fed.Register(mux)
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		signaling.HandleWS(hub, w, r)
 	})
@@ -80,40 +92,4 @@ func run() error {
 	defer stop()
 	context.AfterFunc(ctx, stop) // 第二次訊號立即結束程序
 	return signaling.Serve(ctx, &http.Server{Addr: ":" + *port, Handler: mux}, nil, hub, signaling.ShutdownTimeout)
-}
-
-func setupGatewayP2P(reg *gateway.Registry, hub *signaling.Hub, hubURL string) {
-	runtimes := reg.Runtimes()
-	if len(runtimes) == 0 {
-		return
-	}
-
-	isRemoteHub := hubURL != "" && hubURL != "none"
-	if os.Getenv("SPACE_ID") != "" && strings.Contains(hubURL, os.Getenv("SPACE_ID")) {
-		log.Println("ℹ️ 偵測到於雲端 Hub 執行，略過自我 P2P 連線以避免重複訊息。")
-		isRemoteHub = false
-	}
-
-	var sendChat func(sender, content string)
-	if isRemoteHub {
-		primaryDrv := runtimes[0].Driver()
-		node := p2p.NewNode(primaryDrv, hubURL)
-		sendChat = func(sender, content string) {
-			node.SendChat(sender, content)
-		}
-		// 遠端訊息與本機訊息走同一扇出路徑，送達所有本機世界
-		node.OnInboundChat = hub.DeliverRemoteChat
-		node.Start()
-		log.Println("🚀 Gateway P2P 節點已啟動，連接至:", hubURL)
-	} else {
-		sendChat = func(sender, content string) {
-			hub.BroadcastChat(sender, content)
-		}
-	}
-
-	for _, rt := range runtimes {
-		if drv := rt.Driver(); drv != nil {
-			drv.Exec(func() { drv.P2PSendChat = sendChat })
-		}
-	}
 }

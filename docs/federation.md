@@ -1,0 +1,83 @@
+# MudScript Federation v1
+
+不同伺服器透過 Hub 轉送簽章訊息。描述**目前已實作**的行為；程式在 `mudos/internal/federation`（協議）與 `mudos/internal/fedlink`（接到世界）。
+
+**預設完全關閉。** 未設定旗標時，聊天指令只送達本機各世界。
+
+## 1. 啟用
+
+| 旗標（`cmd/mud` 與 `cmd/fsmud` 相同） | 說明 |
+|---|---|
+| `-federation-hub <host[:port],…>` | 在 `/federation` 提供 Hub。值是**其他伺服器連線網址中的主機名稱**，例如 `hub.example`（網址未寫埠號時此處也不寫） |
+| `-federation-url <ws(s)://…/federation>` | 加入某個 Hub |
+| `-federation-hub-id <指紋>` | 要求該 Hub 的金鑰指紋相符（建議） |
+| `-node-key <路徑>` | 金鑰檔。預設：`cmd/fsmud` 為 `-data` 的上一層 `node.key`；`cmd/mud` 為 `<-data>/node.key` |
+| `-federation-blocklist <檔案>` | Hub 用。每行一個 node_id，`#` 之後為註解；修改後在下次握手或心跳生效 |
+| `-federation-name <名稱>` | 顯示名稱，預設為第一個世界的伺服器身分 |
+
+只設 `-federation-hub` 時，Hub 伺服器會以 `127.0.0.1` 連回自己，本機世界即參與。若同時設了 `-federation-url`，則加入那個 Hub，而不是自己的。
+
+```bash
+# Hub（公開網址 https://hub.example，由反向代理提供 TLS）
+./bin/mud -federation-hub hub.example
+# 其他伺服器
+./bin/mud -federation-url wss://hub.example/federation -federation-hub-id <Hub 啟動記錄中的節點 ID>
+```
+
+公開網路上請使用 `wss://`。舊的 `-hub` 旗標已停用（仍接受，只印警告）。
+
+**金鑰**：首次啟用時產生（Ed25519，權限 0600）。啟動記錄會印出節點 ID。**遺失金鑰等於換身分**，請備份；容器部署必須放在持久化磁碟（預設位置在 `/app/data`）。金鑰路徑落在世界可存取的目錄內時拒絕啟動。
+
+## 2. 安全模型
+
+- `node_id` 是公鑰的 SHA-256。只有 `node_id` 經過認證；**伺服器名稱、世界名稱、玩家名稱都是對方自行宣告的**。畫面顯示 `玩家@伺服器名#ID前8碼/世界`。
+- 簽章提供來源與完整性，**不加密**：Hub 看得到所有內容。收件節點自行重新驗證簽章、時效與重播。
+- 收件節點信任 Hub 提供「誰在線上」與公鑰清單（指紋必須相符）。Hub 無法冒用既有 node_id，但可以丟棄、延遲訊息，或加入它自己產生的節點。
+- **開放加入**：任何持有金鑰者都能連入，而金鑰可以任意產生。因此每節點速率限制與黑名單**擋不住刻意產生大量身分的攻擊者**；他最多能佔滿 `MaxNodes`（64）使他人無法加入，或持續洗版。目前沒有以 IP 限制（反向代理後所有連線同一 IP）。
+- 遠端文字只會被顯示。唯一進入 LPC 的函式是 `/secure/federation_d.c` 的 `receive_federation_chat`，所有欄位先移除控制與格式字元、控制標記，方括號改為全形並限制長度。世界可以覆寫該檔案；**覆寫者不得把參數當指令或物件路徑，且訊息必須以固定文字開頭**。
+
+## 3. 協議
+
+握手（JSON）：Hub 送 `challenge`（版本、nonce、Hub 公鑰、Hub 對 nonce 的簽章）→ 節點回 `hello`（簽章的宣告：版本、公鑰、nonce、**所連主機名稱**、顯示名稱）→ Hub 回 `welcome`。簽章綁定主機名稱，使惡意 Hub 無法轉送別人的挑戰來冒充節點。帶 `Origin` 的請求（瀏覽器）一律拒絕。
+
+訊框：`{"envelope": base64, "signature": base64}`。簽章對象是 envelope 的原始位元組，並加上用途前綴。
+
+```json
+{ "version": 1, "message_id": "…", "timestamp": "…", "expires_at": "…",
+  "from": { "node_id": "…", "world_id": "fsmud" },
+  "to":   { "node_id": "*", "world_id": "*" },
+  "type": "world.chat", "payload": { "sender": "…", "text": "…" } }
+```
+
+| 類型 | 發出者 | 狀態 |
+|---|---|---|
+| `world.chat` | 節點 | 已實作 |
+| `world.info` | 節點 | 已實作。有新節點上線時廣播本機各世界的 ID 與名稱 |
+| `node.online` / `node.offline` | 僅 Hub | 已實作 |
+| `error` | 僅 Hub | 已實作 |
+| `node.status` | 節點 | 保留類型，目前不傳送 |
+
+| 限制 | 值 |
+|---|---|
+| 訊框大小 | 64 KiB |
+| 有效時間 | 預設 2 分鐘，最長 5 分鐘；寄件者時鐘最多超前 5 分鐘。**落後超過訊息有效時間（2 分鐘）時訊息會被視為過期**，伺服器需校時 |
+| Hub 對每節點速率 | 10 則/秒，突發 30；違規累計 100 次斷線 |
+| 節點送出速率 | 8 則/秒，突發 20（整台伺服器共用） |
+| 節點接收遠端聊天 | 20 則/秒，突發 60 |
+| 聊天長度 | 內文 1000 字，名稱 64 字 |
+| Hub 節點數／同時握手數 | 64／32 |
+| 心跳 | 30 秒 ping，90 秒無回應斷線；寫入逾時 10 秒 |
+
+傳送是**盡力而為**：沒有 ACK 與重送。佇列滿、超速、離線時訊息直接丟棄，不阻塞世界。
+
+## 4. LPC
+
+| 函式 | 說明 |
+|---|---|
+| `int federation_chat(string text)` | 以目前玩家身分送出（本機各世界與 Hub）。寄件者名稱由 Driver 取得。沒有目前玩家時回傳 0。回傳 1 只代表本機已受理，不保證遠端收到 |
+| `mapping *federation_nodes()` | 在線的其他節點與其公告的世界 |
+| `p2p_broadcast(...)` | **已停用，不做任何事** |
+
+## 5. 已移除的舊功能
+
+舊跨服通道（`?p2p=true`、WebRTC、聊天字串協議）沒有認證，已移除。因此**跨界移動（`fsgoto`）、遠端工作階段、跨服查詢與在線狀態不再運作**。相關 LPC（`fs_d`、`ssh_d`、`dist_d`、`interstellar_d` 及其指令）仍在 mudlib 中但沒有作用，執行這些指令不會得到回應。升級後的伺服器與舊版伺服器無法互通。

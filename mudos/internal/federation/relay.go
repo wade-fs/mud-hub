@@ -25,6 +25,9 @@ type RelayConfig struct {
 	Identity *Identity
 	// Hosts 是本 Hub 接受的主機名稱（節點連線網址中的 host[:port]）
 	Hosts []string
+	// SelfHost 非空時，另外接受以此主機名稱簽章的連線，但僅限 Hub 自己的金鑰
+	// （Hub 伺服器以迴路位址連回自己，讓本機世界加入）
+	SelfHost string
 	// BlocklistPath 每行一個 node_id，# 之後為註解。握手與心跳時重新讀取。
 	BlocklistPath string
 
@@ -159,6 +162,17 @@ func (r *Relay) handshake(ws *websocket.Conn) (*relayNode, error) {
 	for _, host := range r.cfg.Hosts {
 		if pub, name, err = VerifyHello(hello, challenge, host); err == nil {
 			break
+		}
+	}
+	if err != nil && r.cfg.SelfHost != "" {
+		var selfPub ed25519.PublicKey
+		var selfName string
+		if selfPub, selfName, err = VerifyHello(hello, challenge, r.cfg.SelfHost); err == nil {
+			if NodeID(selfPub) != r.cfg.Identity.NodeID() {
+				err = ErrHandshake
+			} else {
+				pub, name = selfPub, selfName
+			}
 		}
 	}
 	if err != nil {

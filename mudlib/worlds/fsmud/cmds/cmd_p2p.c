@@ -1,5 +1,5 @@
 // /cmds/cmd_p2p.c
-// 星際聊天指令
+// 跨服聊天指令
 
 #include "/include/ansi.h"
 
@@ -11,21 +11,16 @@ int main(object me, string verb, string arg) {
         return 1;
     }
 
-    // 取得玩家的跨服識別字
-    string sender_id = me->query_full_id();
-    if (!sender_id || sender_id == "") {
-        sender_id = me->query_name();
+    // 寄件者名稱由 Driver 取自玩家物件
+    if (!federation_chat(arg)) {
+        write("跨服訊息未能送出，請稍後再試。\n");
     }
-
-    // 將 sender_id 作為第二個參數傳遞給 Go Driver，這樣就能乾淨地替換掉發送者名稱
-    p2p_broadcast(arg, sender_id);
-    
     return 1;
 }
 
 string help() {
     return "【指令】\n" +
-           "  fs <訊息>    在星際網路（Fantasy Space 跨服頻道）發送訊息。\n";
+           "  fs <訊息>    在跨服頻道發送訊息（內容只會以文字顯示）。\n";
 }
 
 string *query_verbs() {

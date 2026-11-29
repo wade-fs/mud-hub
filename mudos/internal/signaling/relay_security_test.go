@@ -29,23 +29,20 @@ func drainUntilMarker(t *testing.T, h *Hub, c *Client, marker string) []Message 
 	}
 }
 
-// 回歸測試：自行宣告的節點不得把任何訊息送到瀏覽器，也不得得知瀏覽器的 ID
-func TestSelfDeclaredNodeCannotReachBrowsers(t *testing.T) {
-	world := newFake("alpha")
-	h := newFakeHub(t, world)
+// 回歸測試：/ws 的任何客戶端（含沿用舊 ?p2p=true 參數者）都不得把訊息送到其他瀏覽器，
+// 也不得得知其他瀏覽器的 ID
+func TestWebSocketClientCannotReachOtherBrowsers(t *testing.T) {
+	h := newFakeHub(t, newFake("alpha"))
 	inWorld := join(h, "victim", "alpha")
 	waitFor(t, inWorld, "world_selected", "")
 	lobby := join(h, "lobby-browser", "")
 	waitFor(t, lobby, "lobby", "")
 
-	rogue := &Client{ID: "rogue", IsP2P: true, Send: make(chan Message, 64)}
+	rogue := &Client{ID: "rogue", Send: make(chan Message, 64)}
 	h.register <- rogue
-
-	for _, typ := range []string{"mud_html", "mud_text", "edit_file", "world_left", "offer"} {
+	for _, typ := range []string{"mud_html", "mud_text", "edit_file", "world_left", "offer", "chat"} {
 		h.forward <- Message{Type: typ, From: "rogue", To: "victim", Payload: "<img src=x onerror=alert(1)>"}
 	}
-	h.forward <- Message{Type: "chat", From: "rogue", Username: "srvA", Payload: "fs_session|srvA|srvB|input|sid|secret"}
-	h.BroadcastChat("local-sender", "fs_session|local|x|input|sid|local-secret")
 
 	for _, m := range drainUntilMarker(t, h, inWorld, "marker-1") {
 		t.Errorf("victim received relayed message: %+v", m)
@@ -65,17 +62,10 @@ func TestSelfDeclaredNodeCannotReachBrowsers(t *testing.T) {
 			t.Fatal("timeout")
 		}
 	}
-	// 節點收到的訊息中不得出現任何瀏覽器 ID
-	for {
-		select {
-		case m := <-rogue.Send:
-			if m.From == "victim" || m.From == "lobby-browser" {
-				t.Errorf("node learned browser id: %+v", m)
-			}
-			continue
-		default:
+	for len(rogue.Send) > 0 {
+		if m := <-rogue.Send; m.From == "victim" || m.From == "lobby-browser" {
+			t.Errorf("client learned another browser id: %+v", m)
 		}
-		break
 	}
 }
 

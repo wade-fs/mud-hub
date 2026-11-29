@@ -7,9 +7,10 @@ import (
 	"time"
 
 	"mudos/driver"
+	"mudos/internal/gateway"
 )
 
-// 回歸測試：節點或本機玩家送出的聊天，不得經由真實世界的 LPC 變成 HTML、
+// 回歸測試：跨服聊天（遠端與本機走同一入口），不得經由真實世界的 LPC 變成 HTML、
 // 其他類型的瀏覽器訊息或介面資料。
 func TestChatCannotInjectThroughRealWorlds(t *testing.T) {
 	for _, world := range []string{"fsmud", "forgotten-space"} {
@@ -38,27 +39,35 @@ func TestChatCannotInjectThroughRealWorlds(t *testing.T) {
 				h.forward <- Message{Type: "cmd", From: "victim", Payload: cmd}
 				settle()
 			}
-			node := &Client{ID: "rogue", IsP2P: true, Send: make(chan Message, 4096)}
-			h.register <- node
 			var self string
 			d.Exec(func() { self = d.ServerID() })
 
 			const evil = "__RAW__<img src=x onerror=alert(1)>"
-			var attacks []string
+			attacks := []string{
+				evil,
+				"__RA__RAW__W__<img src=x onerror=1>",
+				`__JSON_MSG__{"type":"mud_html","payload":"<img onerror=x>"}`,
+				`{"ui":"char_view","data":{"name":"<img onerror=x>"}}`,
+				"[onerror|shutdown]",
+				"\x1b[31monerror\r\n{}",
+			}
+			// 舊協議的字串現在只是普通文字
 			for _, to := range []string{self, "*"} {
 				attacks = append(attacks,
 					"fs_session|evil|"+to+"|connect|sid"+to+"|u1|"+evil,
-					`fs_session|evil|`+to+`|connect|sidj`+to+`|u2|__JSON_MSG__{"type":"mud_html","payload":"<img onerror=x>"}`,
 					"fs_presence|evil|"+to+"|arrive|"+evil+"|/area/newbie/room_0_0|"+evil,
-					"fs_resp|evil|"+to+"|who|"+evil,
 					`dist_msg|evil|`+to+`|connect|{"uuid":"u3","name":"`+evil+`"}`,
 				)
 			}
-			attacks = append(attacks, evil, `{"ui":"char_view","data":{"name":"<img onerror=x>"}}`)
 
+			// 攻擊內容分別放在內文與每個由對方宣告的欄位
 			send := []func(string){
-				func(p string) { h.forward <- Message{Type: "chat", From: "rogue", Username: evil, Payload: p} },
-				func(p string) { h.BroadcastChat(evil, p) }, // 本機玩家的跨服聊天指令
+				func(p string) {
+					h.DeliverFederationChat(gateway.FederationChat{NodeID: "n1", ServerName: "srv", Sender: "someone", Text: p})
+				},
+				func(p string) {
+					h.DeliverFederationChat(gateway.FederationChat{NodeID: p, ServerName: p, FromWorld: p, Sender: p, Text: p})
+				},
 			}
 			for i, deliver := range send {
 				for _, p := range attacks {
@@ -73,6 +82,9 @@ func TestChatCannotInjectThroughRealWorlds(t *testing.T) {
 					case m := <-victim.Send:
 						text := strings.TrimSpace(m.Payload)
 						isUI := strings.HasPrefix(text, "{") && strings.Contains(text, "onerror")
+						if strings.Contains(text, "[onerror|") {
+							t.Errorf("clickable command link: %.120q", text)
+						}
 						if (m.Type != "mud_text" && strings.Contains(text, "onerror")) || isUI {
 							t.Errorf("injected (%s): %.120q", m.Type, text)
 						}

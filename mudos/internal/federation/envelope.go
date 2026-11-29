@@ -73,6 +73,12 @@ type ChatPayload struct {
 	Text   string `json:"text"`
 }
 
+// WorldPayload 是 world.info 的內容（世界 manifest 的公開欄位）
+type WorldPayload struct {
+	WorldID string `json:"world_id"`
+	Name    string `json:"name,omitempty"`
+}
+
 type NodePayload struct {
 	NodeID    string `json:"node_id"`
 	PublicKey []byte `json:"public_key,omitempty"`

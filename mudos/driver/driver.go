@@ -76,8 +76,10 @@ type Driver struct {
 	inPermissionCheck sync.Map // goroutine ID -> bool
 
 	// 🚀 P2P 整合
-	OnP2PMessage     func(sender, content string)
-	P2PSendChat      func(sender, content string)
+	// FederationChat 送出目前玩家的跨服聊天，不得阻塞；回傳是否已受理。由伺服器程式設定。
+	FederationChat func(sender, text string) bool
+	// FederationPeers 回傳目前在線的其他伺服器
+	FederationPeers func() []FederationPeer
 	OnUsernameUpdate func(sid string, newName string)
 	OnDisconnect     func(sid string)
 }

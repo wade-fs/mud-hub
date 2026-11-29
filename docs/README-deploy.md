@@ -27,14 +27,13 @@
 1.  部署成功後，您的 Space 會顯示 **Running**。
 2.  點擊網頁右上角的 **... (Embed this space)**。
 3.  您會看到一個網址，通常格式為：`https://<your-username>-<space-name>.hf.space`。
-4.  您的 **P2P 信令網址** 就是將其改為 WebSocket 格式：
-    - `wss://<your-username>-<space-name>.hf.space/ws`
+4.  要讓這個部署成為 Federation Hub，啟動指令加上 `-federation-hub <your-username>-<space-name>.hf.space`。金鑰需放在持久化磁碟。
 
 ## 4. 本機連結至雲端 Hub
-現在，您與您的朋友只要在本機執行以下指令，就能互通了：
 ```bash
-./bin/fsmud --hub wss://<your-username>-<space-name>.hf.space/ws
+./bin/fsmud -federation-url wss://<your-username>-<space-name>.hf.space/federation
 ```
+開放加入的風險與其他設定見 [Federation](federation.md)。
 
 ---
 

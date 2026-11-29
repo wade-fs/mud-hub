@@ -23,7 +23,6 @@ type Client struct {
 	ID       string
 	Username string
 	Language string
-	IsP2P    bool
 	WorldID  string
 	Conn     *websocket.Conn
 	Hub      *Hub
@@ -69,7 +68,6 @@ func HandleWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	if username == "" {
 		username = "Anonymous"
 	}
-	isP2P := q.Get("p2p") == "true"
 	worldID := strings.TrimSpace(q.Get("world"))
 
 	// 2. 獲取瀏覽器語言 (Accept-Language)
@@ -86,7 +84,6 @@ func HandleWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 		ID:       uuid.NewString(),
 		Username: username,
 		Language: lang,
-		IsP2P:    isP2P,
 		WorldID:  worldID,
 		Conn:     conn,
 		Hub:      hub,

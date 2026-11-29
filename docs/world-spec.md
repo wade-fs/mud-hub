@@ -35,9 +35,9 @@
 | LPC | `system_d->query_mudlib_id()`、`query_mudlib_name()` | `query_server_id()`、`query_server_name()`、`set_server_identity(name, id)` |
 | 來源 | manifest，不可在遊戲內修改 | `/data/system.o`；未改名時沿用 MudLib 身分 |
 
-- 舊跨服模組的 `FS_MUDLIB_ID` / `FS_MUDLIB_NAME` 巨集與 P2P 節點使用**伺服器身分**（名稱沿用歷史命名）。
+- Federation 的顯示名稱預設使用**伺服器身分**；舊跨服腳本的 `FS_MUDLIB_ID` / `FS_MUDLIB_NAME` 巨集也指向它（名稱沿用歷史命名）。
 - 舊版 `system.o`（只有 `mudlib_id` / `mudlib_name`）首次載入時遷移為伺服器身分。
-- 伺服器身分是自行宣告的名稱，**不是經過認證的節點身分**；後者屬 Federation 協議範圍。
+- 伺服器身分是自行宣告的名稱，**不是經過認證的節點身分**；後者是 Federation 的 `node_id`（見 `docs/federation.md`）。
 
 ## 3. `world_id` 不可變
 
@@ -76,7 +76,7 @@
 - **玩家進度是否保存取決於 MudLib 的 `net_dead`**。
 - 卡住的世界（例如巢狀迴圈）逾時後放棄：其排程停止，但尚未處理的玩家可能沒有存檔。
 - 例外：單一世界模式的 LPC `shutdown()` 仍直接結束程序，**不經過**上述存檔流程。多世界模式會拒絕 `shutdown()`。
-- 卸載啟動時第一個世界（遠端 Hub 模式下 P2P 節點使用它的身分）不會重建節點。
+- 啟用 Federation 時，卸載世界不會更新已公告的世界清單。
 
 ## 6. 隔離限制
 

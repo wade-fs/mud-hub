@@ -85,7 +85,7 @@ func TestUnloadWorldSavesPlayersAndLeavesOthersRunning(t *testing.T) {
 	waitFor(t, a1, "world_error", "unknown world")
 	h.forward <- Message{Type: "cmd", From: "b", Payload: "still"}
 	waitFor(t, b, "mud_text", "ECHO:beta:still")
-	h.DeliverRemoteChat("remote", "hi") // 不得因已卸載的世界出錯
+	h.DeliverFederationChat(gateway.FederationChat{Sender: "remote", Text: "hi"}) // 不得因已卸載的世界出錯
 	h.forward <- Message{Type: "select_world", From: "a1", WorldID: "beta"}
 	waitFor(t, a1, "world_selected", "")
 

@@ -1,0 +1,220 @@
+// Package fedlink 將 Federation 協議接到本機世界。cmd/mud 與 cmd/fsmud 共用。
+package fedlink
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"log"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"mudos/driver"
+	"mudos/internal/federation"
+	"mudos/internal/gateway"
+	"mudos/internal/signaling"
+)
+
+// Path 是 Hub 端點路徑
+const Path = "/federation"
+
+// Options 是命令列選項。全部留空時只有本機世界之間的聊天。
+type Options struct {
+	HubHosts  string // 非空時提供 Hub：本 Hub 的公開主機名稱，逗號分隔
+	URL       string // 要連往的 Hub
+	HubID     string // 固定 Hub 公鑰指紋
+	KeyPath   string
+	Blocklist string
+	Name      string
+}
+
+func RegisterFlags(fs *flag.FlagSet) *Options {
+	o := &Options{}
+	fs.StringVar(&o.HubHosts, "federation-hub", "", "serve a federation hub at /federation; value is its public host[:port] as other servers dial it (comma separated)")
+	fs.StringVar(&o.URL, "federation-url", "", "federation hub to join, e.g. wss://hub.example/federation")
+	fs.StringVar(&o.HubID, "federation-hub-id", "", "require this hub key fingerprint")
+	fs.StringVar(&o.KeyPath, "node-key", "", "server identity key file (created if missing; back it up)")
+	fs.StringVar(&o.Blocklist, "federation-blocklist", "", "hub only: file with one blocked node id per line")
+	fs.StringVar(&o.Name, "federation-name", "", "display name of this server (default: server identity of the first world)")
+	return o
+}
+
+type Config struct {
+	Options
+	DefaultKeyPath string
+	Port           string // 本機監聽埠，供 Hub 伺服器連回自己
+	Hub            *signaling.Hub
+	Worlds         []gateway.WorldRuntime
+}
+
+type Service struct {
+	relay  *federation.Relay
+	client *federation.Client
+}
+
+// 遠端聊天送進世界的總速率上限（各節點在 Hub 另有個別限制）
+const (
+	inboundPerSecond = 20
+	inboundBurst     = 60
+)
+
+// Start 依選項啟動 Hub 與節點，並讓各世界的 federation_chat 可用
+func Start(cfg Config) (*Service, error) {
+	s := &Service{}
+	if cfg.HubHosts != "" || cfg.URL != "" {
+		if err := s.connect(cfg); err != nil {
+			s.Stop()
+			return nil, err
+		}
+	}
+	for _, rt := range cfg.Worlds {
+		s.wire(cfg.Hub, rt)
+	}
+	return s, nil
+}
+
+func (s *Service) connect(cfg Config) error {
+	keyPath := cfg.KeyPath
+	if keyPath == "" {
+		keyPath = cfg.DefaultKeyPath
+	}
+	if keyPath == "" {
+		return errors.New("-node-key is required: there is no data directory to derive it from")
+	}
+	var roots []string
+	var worlds []federation.WorldPayload
+	for _, rt := range cfg.Worlds {
+		c := rt.Driver().Config
+		roots = append(roots, c.MudLibPath, c.CommonPath, c.DataPath, c.LogPath)
+		m := rt.Manifest()
+		worlds = append(worlds, federation.WorldPayload{WorldID: m.WorldID, Name: m.Name})
+	}
+	if err := federation.CheckKeyLocation(keyPath, roots); err != nil {
+		return err
+	}
+	identity, err := federation.LoadOrCreateIdentity(keyPath)
+	if err != nil {
+		return err
+	}
+	log.Printf("🔑 federation: 本機節點 ID %s（金鑰 %s，請備份）", identity.NodeID(), keyPath)
+
+	url, hubID, selfHost := cfg.URL, cfg.HubID, ""
+	if cfg.HubHosts != "" {
+		var hosts []string
+		for _, h := range strings.Split(cfg.HubHosts, ",") {
+			if h = strings.TrimSpace(h); h != "" {
+				hosts = append(hosts, h)
+			}
+		}
+		if url == "" {
+			selfHost = net.JoinHostPort("127.0.0.1", cfg.Port)
+			url, hubID = "ws://"+selfHost+Path, identity.NodeID()
+		}
+		s.relay, err = federation.NewRelay(federation.RelayConfig{
+			Identity: identity, Hosts: hosts, SelfHost: selfHost, BlocklistPath: cfg.Blocklist,
+		})
+		if err != nil {
+			return err
+		}
+		log.Printf("🛰️ federation: 提供 Hub 端點 %s（公開名稱 %s，開放加入）", Path, strings.Join(hosts, ", "))
+	}
+
+	name := cfg.Name
+	if name == "" && len(cfg.Worlds) > 0 {
+		drv := cfg.Worlds[0].Driver()
+		drv.Exec(func() { name = drv.ServerID() })
+	}
+
+	limit := federation.NewRateLimiter(inboundPerSecond, inboundBurst)
+	s.client, err = federation.NewClient(federation.ClientConfig{
+		Identity: identity, URL: url, HubID: hubID, Name: name, Worlds: worlds,
+		Handler: func(in federation.Inbound) {
+			if chat, ok := toChat(in); ok && limit.Allow(time.Now()) {
+				cfg.Hub.DeliverFederationChat(chat)
+			}
+		},
+	})
+	if err != nil {
+		return err
+	}
+	s.client.Start()
+	return nil
+}
+
+func toChat(in federation.Inbound) (gateway.FederationChat, bool) {
+	if in.Envelope.Type != federation.TypeWorldChat {
+		return gateway.FederationChat{}, false
+	}
+	var p federation.ChatPayload
+	if json.Unmarshal(in.Envelope.Payload, &p) != nil || p.Text == "" {
+		return gateway.FederationChat{}, false
+	}
+	return gateway.FederationChat{
+		NodeID: in.Envelope.From.NodeID, ServerName: in.NodeName,
+		FromWorld: in.Envelope.From.WorldID, ToWorld: in.Envelope.To.WorldID,
+		Sender: p.Sender, Text: p.Text,
+	}, true
+}
+
+// wire 設定一個世界的聊天出口。兩個函式都在世界執行鎖內被呼叫，不得阻塞。
+func (s *Service) wire(hub *signaling.Hub, rt gateway.WorldRuntime) {
+	drv := rt.Driver()
+	worldID := rt.Manifest().WorldID
+	drv.Exec(func() {
+		drv.FederationChat = func(sender, text string) bool {
+			sender = federation.CleanText(sender, federation.MaxSenderRunes)
+			text = federation.CleanText(text, federation.MaxChatRunes)
+			if text == "" {
+				return false
+			}
+			local := gateway.FederationChat{ServerName: drv.ServerID(), FromWorld: worldID, Sender: sender, Text: text}
+			if !hub.DeliverFederationChat(local) {
+				return false
+			}
+			if s.client != nil {
+				err := s.client.Send(federation.Address{NodeID: federation.Broadcast, WorldID: federation.Broadcast},
+					worldID, federation.TypeWorldChat, federation.ChatPayload{Sender: sender, Text: text})
+				// 未連上 Hub 時只送達本機，屬正常狀況
+				if err != nil && !errors.Is(err, federation.ErrNotConnected) {
+					log.Printf("⚠️ federation: 聊天未送往其他伺服器: %v", err)
+				}
+			}
+			return true
+		}
+		drv.FederationPeers = s.peers
+	})
+}
+
+func (s *Service) peers() []driver.FederationPeer {
+	if s.client == nil {
+		return nil
+	}
+	var out []driver.FederationPeer
+	for _, n := range s.client.Nodes() {
+		p := driver.FederationPeer{NodeID: n.NodeID, Name: n.Name}
+		for _, w := range n.Worlds {
+			p.Worlds = append(p.Worlds, driver.FederationWorld{WorldID: w.WorldID, Name: w.Name})
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// Register 在提供 Hub 時掛上 /federation 端點
+func (s *Service) Register(mux *http.ServeMux) {
+	if s.relay != nil {
+		mux.Handle(Path, s.relay)
+	}
+}
+
+// Stop 中斷節點與 Hub 的所有連線
+func (s *Service) Stop() {
+	if s.client != nil {
+		s.client.Stop()
+	}
+	if s.relay != nil {
+		s.relay.Close()
+	}
+}

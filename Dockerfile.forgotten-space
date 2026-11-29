@@ -49,4 +49,6 @@ VOLUME ["/app/data"]
 # mud.yaml service / readinessProbe / livenessProbe 使用 7860 連接埠
 EXPOSE 7860
 
-CMD ["./bin/mudscript", "-mudlib", "mudlib/worlds/forgotten-space", "-common", "mudlib/common", "-data", "/app/data/forgotten-space", "-master", "master.c", "--port", "7860", "--hub", "wss://hub.1li.tw/ws"]
+# 跨服通訊預設關閉。要加入某個 Hub，在 CMD 加上 "-federation-url", "wss://<hub>/federation"
+# （見 docs/federation.md）。節點金鑰存於 /app/data/node.key，請備份。
+CMD ["./bin/mudscript", "-mudlib", "mudlib/worlds/forgotten-space", "-common", "mudlib/common", "-data", "/app/data/forgotten-space", "-master", "master.c", "--port", "7860"]

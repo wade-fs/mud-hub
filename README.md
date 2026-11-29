@@ -72,15 +72,12 @@ The unified entry point allows running any mudlib with appropriate flags.
 2. **Login**: Open browser to `http://localhost:8080`.
 3. **Explore**: Enter your ID and follow the guide to choose your **Race** and **Nature**.
 
-### 🌌 Interstellar Network (Fantasy Space)
+### 🌌 Federation
 
-MudScript features powerful P2P cross-server connectivity. You can not only communicate with other servers but also physically "traverse" into their worlds.
+Servers can exchange signed messages through a hub. It is **off by default**; see [docs/federation.md](docs/federation.md) (Traditional Chinese) for setup, the security model and limits.
 
-1. **Start and Connect**: Run `make run` to automatically join the global Interstellar Hub.
-2. **Interstellar Traverse (fsgoto)**: Enter `fsgoto <mudlib_id>` (e.g., `fsgoto fantasy.space`), and the system will handle lookup, joining, and teleportation.
-   - **Ghost Mode**: While in a foreign world, you enter a "Ghost State." You can freely look and move but cannot take items, attack NPCs, or cause damage, ensuring extreme safety for cross-server travel.
-   - **Auto-Sync**: Remote rooms, NPCs, and items are synchronized in the background automatically.
-3. **Interstellar Chat**: Use `fs <message>` for real-time global chat across all connected servers.
+- **Cross-server chat**: `fs <message>`. Without federation it only reaches the worlds on this server.
+- Cross-server travel (`fsgoto`) and related features were removed with the unauthenticated legacy channel and no longer work.
 
 ### 🎮 Player Interaction & UI
 

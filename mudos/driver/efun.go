@@ -108,7 +108,7 @@ func (d *Driver) SetupEfuns(obj *object.LPCObject) {
 	d.registerLifecycleEfuns(obj)
 	d.registerReloadObjectEfun(obj)
 	d.registerInteractiveEfuns(obj)
-	d.registerP2PEfuns(obj)
+	d.registerFederationEfuns(obj)
 	d.registerBufferEfuns(obj)
 	d.registerBitEfuns(obj)
 	d.registerWizardEfuns(obj)

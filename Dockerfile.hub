@@ -4,8 +4,9 @@
 # 角色定位（參考 thinking.md § 5.1）：
 #   - 任何人都可以架設自己的 Hub，不存在唯一中央節點
 #   - Hub 帶完整 mudlib（fsmud），與其他世界節點人人平等
-#   - Hub 本身也是一個可玩的 MUD 世界，同時兼任 signaling relay
-#   - --hub none：自己就是 hub，不再往外連
+#   - Hub 本身也是一個可玩的 MUD 世界
+#   - 跨服通訊預設關閉。要提供 Hub，在 CMD 加上 "-federation-hub", "<本機的公開主機名稱>"
+#     （開放加入，見 docs/federation.md）。節點金鑰存於 /app/data/node.key，請備份。
 #
 # 世界來源：mudlib/worlds/fsmud + mudlib/common (唯讀共用層)
 # 資料 PVC 掛載點：/app/data（與 /app/mudlib 平行，世界資料落於 /app/data/fsmud）
@@ -69,5 +70,4 @@ CMD ["./bin/mudscript", \
      "-common",  "mudlib/common", \
      "-data",    "/app/data/fsmud", \
      "-master",  "master.c", \
-     "--port",   "7860", \
-     "--hub",    "none"]
+     "--port",   "7860"]

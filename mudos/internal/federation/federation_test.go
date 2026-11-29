@@ -166,13 +166,14 @@ func TestRateLimiter(t *testing.T) {
 func TestCleanText(t *testing.T) {
 	for in, want := range map[string]string{
 		"哈囉 world":            "哈囉 world",
-		"a\x1b[31mb\r\nc\x00": "a[31mbc",
+		"a\x1b[31mb\r\nc\x00": "a［31mbc",
 		"__RAW__<img>":        "<img>",
 		"__RA__RAW__W__x":     "x",
 		"__RA\x00W__y":        "y",
 		"__JSON_​MSG__z":      "z",
 		"abc‮def g\xffh":      "abcdefgh",
 		"__INPUT_HIDDEN__":    "",
+		"[領獎|shutdown]":       "［領獎|shutdown］",
 	} {
 		if got := CleanText(in, 100); got != want {
 			t.Errorf("CleanText(%q) = %q, want %q", in, got, want)

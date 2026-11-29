@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -18,13 +19,15 @@ import (
 
 	"mudos"
 	"mudos/driver"
+	"mudos/internal/fedlink"
+	"mudos/internal/gateway"
 	"mudos/internal/manifest"
-	"mudos/internal/p2p"
 	"mudos/internal/signaling"
 )
 
 func main() {
-	hubURL := flag.String("hub", "wss://wade-fs-fsmud-hub.hf.space/ws", "Signaling hub URL (set to 'none' to run in isolation)")
+	legacyHub := flag.String("hub", "none", "已停用（保留以免既有啟動指令失敗）")
+	fedOptions := fedlink.RegisterFlags(flag.CommandLine)
 	port := flag.String("port", "8080", "HTTP server port")
 	mudlib := flag.String("mudlib", "fsmud", "mudlib directory")
 	common := flag.String("common", "", "common mudlib overlay directory (read-only base)")
@@ -109,8 +112,29 @@ func main() {
 		}
 	})
 
-	// 5. P2P 整合核心
-	setupP2P(d, hub, *hubURL)
+	// 5. 跨服通訊 (Federation)
+	if *legacyHub != "none" && *legacyHub != "" {
+		log.Println("⚠️ -hub 已停用：舊跨服通道沒有認證，已移除。跨服通訊請改用 -federation-url")
+	}
+	var worldInfo manifest.Manifest
+	if worldManifest != nil {
+		worldInfo = *worldManifest
+	}
+	worldInfo.WorldID = cmp.Or(worldInfo.WorldID, worldDirName)
+	defaultKey := ""
+	if resolvedData != "" {
+		// 資料目錄的上一層：持久化磁碟上、但在遊戲腳本可存取範圍之外
+		defaultKey = filepath.Join(filepath.Dir(filepath.Clean(resolvedData)), "node.key")
+	}
+	fed, err := fedlink.Start(fedlink.Config{
+		Options: *fedOptions, DefaultKeyPath: defaultKey, Port: *port, Hub: hub,
+		Worlds: []gateway.WorldRuntime{gateway.NewDriverRuntime(worldInfo, d, "")},
+	})
+	if err != nil {
+		log.Fatalf("❌ 無法啟動跨服通訊: %v", err)
+	}
+	defer fed.Stop()
+	fed.Register(http.DefaultServeMux)
 
 	// 6. 設定 HTTP 與 WebSocket 路由
 	http.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
@@ -130,38 +154,6 @@ func main() {
 		log.Fatalf("❌ %v", err)
 	}
 	log.Println("👋 伺服器已停止")
-}
-
-func setupP2P(d *driver.Driver, hub *signaling.Hub, hubURL string) {
-	// B. 連結 MUD -> P2P (發送訊息)
-	isRemoteHub := hubURL != "" && hubURL != "none"
-
-	if os.Getenv("SPACE_ID") != "" && strings.Contains(hubURL, os.Getenv("SPACE_ID")) {
-		log.Println("ℹ️ 偵測到於雲端 Hub 執行，略過自我 P2P 連線以避免重複訊息。")
-		isRemoteHub = false
-	}
-
-	if isRemoteHub {
-		node := p2p.NewNode(d, hubURL)
-		// A. 連結 P2P -> MUD (接收訊息)
-		node.OnInboundChat = func(sender, content string) {
-			log.Printf("🌌 [P2P] 收到來自 %s 的訊息: %s", sender, content)
-			hub.DeliverRemoteChat(sender, content)
-		}
-		d.Exec(func() {
-			d.P2PSendChat = func(sender, content string) {
-				node.SendChat(sender, content)
-			}
-		})
-		node.Start()
-		log.Println("🚀 P2P 節點已啟動，連接至:", hubURL)
-	} else {
-		d.Exec(func() {
-			d.P2PSendChat = func(sender, content string) {
-				hub.BroadcastChat(sender, content)
-			}
-		})
-	}
 }
 
 func setupStaticServer(mudlib, common string) {

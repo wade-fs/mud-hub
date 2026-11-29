@@ -33,7 +33,7 @@ func (f *fakeRuntime) Driver() *driver.Driver          { return nil }
 func (f *fakeRuntime) Stop()                           {}
 func (f *fakeRuntime) CloseEditor(*driver.PlayerConnection) {
 }
-func (f *fakeRuntime) SetCallbacks(func(string, string), func(string), func(string, string)) {}
+func (f *fakeRuntime) SetCallbacks(func(string, string), func(string)) {}
 func (f *fakeRuntime) SaveWebFile(*driver.PlayerConnection, string, string) (bool, string, string) {
 	return true, "", ""
 }
@@ -56,9 +56,9 @@ func (f *fakeRuntime) ProcessCommand(p *driver.PlayerConnection, in string) {
 	f.mu.Unlock()
 	out(f.id + ":" + in)
 }
-func (f *fakeRuntime) ReceiveP2PMessage(sender, content string) {
+func (f *fakeRuntime) ReceiveFederationChat(c gateway.FederationChat) {
 	f.mu.Lock()
-	f.chats = append(f.chats, sender+":"+content)
+	f.chats = append(f.chats, c.Sender+":"+c.Text)
 	f.mu.Unlock()
 }
 func (f *fakeRuntime) gotChats() string {
@@ -153,18 +153,22 @@ func TestStuckWorldDoesNotBlockOtherWorld(t *testing.T) {
 	}
 }
 
-func TestRemoteAndLocalChatReachAllWorlds(t *testing.T) {
+func TestFederationChatReachesTargetWorlds(t *testing.T) {
 	a, b := newFake("alpha"), newFake("beta")
 	h := newFakeHub(t, a, b)
 
-	h.DeliverRemoteChat("remote", "hi") // 遠端節點路徑
-	h.BroadcastChat("local", "yo")      // 本機路徑
+	h.DeliverFederationChat(gateway.FederationChat{Sender: "only", Text: "alpha", ToWorld: "alpha"})
+	h.DeliverFederationChat(gateway.FederationChat{Sender: "all", Text: "star", ToWorld: "*"})
+	h.DeliverFederationChat(gateway.FederationChat{Sender: "all", Text: "empty"})
 
 	for _, w := range []*fakeRuntime{a, b} {
 		eventually(t, func() bool {
 			got := w.gotChats()
-			return strings.Contains(got, "remote:hi") && strings.Contains(got, "local:yo")
-		}, w.id+" should receive both chats")
+			return strings.Contains(got, "all:star") && strings.Contains(got, "all:empty")
+		}, w.id+" should receive broadcasts")
+	}
+	if !strings.Contains(a.gotChats(), "only:alpha") || strings.Contains(b.gotChats(), "only:alpha") {
+		t.Fatalf("targeted chat: alpha=%q beta=%q", a.gotChats(), b.gotChats())
 	}
 }
 
@@ -192,24 +196,9 @@ func TestBrowserClientCannotRelay(t *testing.T) {
 			t.Fatal("timeout")
 		}
 	}
-	h.DeliverRemoteChat("sync", "done")
+	h.DeliverFederationChat(gateway.FederationChat{Sender: "sync", Text: "done"})
 	eventually(t, func() bool { return strings.Contains(a.gotChats(), "sync:done") }, "sync")
 	if got := a.gotChats() + b.gotChats(); strings.Contains(got, "dist_msg") {
 		t.Fatalf("browser chat reached worlds: %s", got)
 	}
-}
-
-// 節點連線（cmd/fsmud 作為信令 Hub 時）的 WebRTC 信令轉送必須維持可用
-func TestP2PNodeSignalingStillRelayed(t *testing.T) {
-	h := newFakeHub(t, newFake("alpha"))
-	n1 := &Client{ID: "n1", IsP2P: true, Send: make(chan Message, 64)}
-	n2 := &Client{ID: "n2", IsP2P: true, Send: make(chan Message, 64)}
-	h.register <- n1
-	h.register <- n2
-	for _, typ := range []string{"offer", "answer", "candidate"} {
-		h.forward <- Message{Type: typ, From: "n1", To: "n2", Payload: "sig-" + typ}
-		waitFor(t, n2, typ, "sig-"+typ)
-	}
-	h.forward <- Message{Type: "chat", From: "n1", Payload: "node-chat"}
-	waitFor(t, n2, "chat", "node-chat")
 }

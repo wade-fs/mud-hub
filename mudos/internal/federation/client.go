@@ -7,6 +7,8 @@ import (
 	"errors"
 	"log"
 	"net/url"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +22,8 @@ type ClientConfig struct {
 	URL string
 	// Name 是顯示名稱（伺服器身分）。僅供顯示，不是經過認證的身分。
 	Name string
+	// Worlds 是向其他節點公告的本機世界
+	Worlds []WorldPayload
 	// HubID 非空時，Hub 的公鑰指紋必須相符
 	HubID string
 	// Handler 收到其他節點通過所有驗證的訊息時呼叫，依序在單一 goroutine 執行，不可長時間阻塞
@@ -41,8 +45,19 @@ type Inbound struct {
 }
 
 type peer struct {
-	key  ed25519.PublicKey
-	name string
+	key    ed25519.PublicKey
+	name   string
+	worlds map[string]string // world_id → 名稱
+}
+
+// maxPeerWorlds 限制單一節點可公告的世界數
+const maxPeerWorlds = 32
+
+// PeerInfo 是一個在線的其他節點。只有 NodeID 經過認證，其餘由對方自行宣告。
+type PeerInfo struct {
+	NodeID string
+	Name   string
+	Worlds []WorldPayload
 }
 
 var (
@@ -63,6 +78,8 @@ type Client struct {
 	hubID string
 	peers map[string]peer
 	limit *RateLimiter
+
+	announcing bool // 已排定公告本機世界
 }
 
 func NewClient(cfg ClientConfig) (*Client, error) {
@@ -213,13 +230,13 @@ func (c *Client) receive(raw []byte, hubKey ed25519.PublicKey, now time.Time) {
 		return
 	}
 	self := c.cfg.Identity.NodeID()
-	if env.To.NodeID != self && env.To.NodeID != Broadcast {
-		return
-	}
-
 	switch {
+	case env.To.NodeID != self && env.To.NodeID != Broadcast:
+		return
 	case env.From.NodeID == hubID && SentByHub(env.Type):
 		c.control(env)
+	case env.Type == TypeWorldInfo:
+		c.recordWorld(env)
 	case SentByNode(env.Type):
 		c.mu.Lock()
 		p, ok := c.peers[env.From.NodeID]
@@ -250,11 +267,67 @@ func (c *Client) control(env Envelope) {
 	case TypeNodeOnline:
 		// 公鑰必須與宣稱的 ID 相符
 		if len(p.PublicKey) == ed25519.PublicKeySize && NodeID(p.PublicKey) == p.NodeID {
-			c.peers[p.NodeID] = peer{key: p.PublicKey, name: CleanText(p.Name, MaxNameRunes)}
+			c.peers[p.NodeID] = peer{key: p.PublicKey, name: CleanText(p.Name, MaxNameRunes), worlds: map[string]string{}}
+			c.scheduleAnnounce()
 		}
 	case TypeNodeOffline:
 		delete(c.peers, p.NodeID)
 	}
+}
+
+// scheduleAnnounce 讓新上線的節點知道本機世界。短暫延遲以合併連續的上線通知。
+// 呼叫端須持有 c.mu。
+func (c *Client) scheduleAnnounce() {
+	if c.announcing || len(c.cfg.Worlds) == 0 {
+		return
+	}
+	c.announcing = true
+	time.AfterFunc(500*time.Millisecond, func() {
+		c.mu.Lock()
+		c.announcing = false
+		c.mu.Unlock()
+		for i, w := range c.cfg.Worlds {
+			if i >= maxPeerWorlds {
+				break
+			}
+			w.Name = CleanText(w.Name, MaxNameRunes)
+			// 盡力傳送：未連線或超速時略過
+			_ = c.Send(Address{NodeID: Broadcast}, w.WorldID, TypeWorldInfo, w)
+		}
+	})
+}
+
+func (c *Client) recordWorld(env Envelope) {
+	var w WorldPayload
+	if json.Unmarshal(env.Payload, &w) != nil || w.WorldID == "" || w.WorldID == Broadcast || !worldIDPattern.MatchString(w.WorldID) {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	p, ok := c.peers[env.From.NodeID]
+	if !ok {
+		return
+	}
+	if _, known := p.worlds[w.WorldID]; known || len(p.worlds) < maxPeerWorlds {
+		p.worlds[w.WorldID] = CleanText(w.Name, MaxNameRunes)
+	}
+}
+
+// Nodes 回傳在線的其他節點及其公告的世界，依 ID 排序
+func (c *Client) Nodes() []PeerInfo {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]PeerInfo, 0, len(c.peers))
+	for id, p := range c.peers {
+		info := PeerInfo{NodeID: id, Name: p.name}
+		for worldID, name := range p.worlds {
+			info.Worlds = append(info.Worlds, WorldPayload{WorldID: worldID, Name: name})
+		}
+		slices.SortFunc(info.Worlds, func(a, b WorldPayload) int { return strings.Compare(a.WorldID, b.WorldID) })
+		out = append(out, info)
+	}
+	slices.SortFunc(out, func(a, b PeerInfo) int { return strings.Compare(a.NodeID, b.NodeID) })
+	return out
 }
 
 // Send 簽章並排入送出佇列。永不阻塞：未連線、超速或佇列已滿時回傳錯誤並丟棄訊息。
