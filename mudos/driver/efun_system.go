@@ -2,9 +2,9 @@
 package driver
 
 import (
+	"slices"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -18,6 +18,9 @@ import (
 // ==========================================
 // 9. 系統與檔案 (System & Files)
 // ==========================================
+// scriptEnvironment 是腳本可讀取的環境變數
+var scriptEnvironment = []string{"MUD_TEST_MODE"}
+
 func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 	// 語法: int rm(string file)
 	// 說明: 刪除檔案。回傳 1 成功，0 失敗。
@@ -45,7 +48,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
-			err = os.Remove(fullPath)
+			err = fullPath.Remove()
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
@@ -91,8 +94,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 				return &object.Integer{Value: 0}
 			}
 
-			os.MkdirAll(filepath.Dir(fullTo), 0755)
-			err := os.Rename(fullFrom, fullTo)
+			err := fullFrom.Rename(fullTo)
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
@@ -126,7 +128,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
-			err = os.MkdirAll(fullPath, 0755)
+			err = fullPath.MkdirAll()
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
@@ -160,7 +162,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
-			err = os.Remove(fullPath)
+			err = fullPath.Remove()
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
@@ -210,8 +212,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 				return &object.Integer{Value: 0}
 			}
 
-			os.MkdirAll(filepath.Dir(fullTo), 0755)
-			err = os.WriteFile(fullTo, content, 0644)
+			err = fullTo.WriteFile(content, 0644)
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
@@ -413,8 +414,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
-			os.MkdirAll(filepath.Dir(fullPath), 0755)
-			f, err := os.OpenFile(fullPath, flag, 0644)
+			f, err := fullPath.OpenFile(flag, 0644)
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
@@ -690,7 +690,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 	})
 
 	// 語法: string getenv(string var)
-	// 說明: 取得系統環境變數。
+	// 說明: 取得環境變數。只開放 scriptEnvironment 列出的名稱；部署環境常以環境變數存放密鑰。
 	// 範例: if (getenv("MUD_TEST_MODE")) { ... }
 	obj.Vars.Set("getenv", &object.Builtin{
 		Fn: func(args ...object.Object) object.Object {
@@ -699,6 +699,9 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 			}
 			varName, ok := args[0].(*object.String)
 			if !ok {
+				return &object.Nil{}
+			}
+			if !slices.Contains(scriptEnvironment, varName.Value) {
 				return &object.Nil{}
 			}
 			val := os.Getenv(varName.Value)
@@ -735,7 +738,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 				return &object.Integer{Value: 0}
 			}
 
-			err := os.Link(fullFrom, fullTo)
+			err := fullFrom.Link(fullTo)
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}

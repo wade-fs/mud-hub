@@ -5,11 +5,11 @@
 package manifest
 
 import (
+	"mudos/internal/confine"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 
@@ -68,7 +68,11 @@ type Manifest struct {
 // 沒有 manifest 時回傳的錯誤符合 errors.Is(err, fs.ErrNotExist)。
 func Load(worldDir, dirName string) (Manifest, error) {
 	path := filepath.Join(worldDir, FileName)
-	raw, err := os.ReadFile(path)
+	var raw []byte
+	file, err := confine.New(worldDir, FileName)
+	if err == nil {
+		raw, err = file.ReadFile()
+	}
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Manifest{}, err

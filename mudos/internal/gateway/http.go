@@ -2,8 +2,8 @@ package gateway
 
 import (
 	"encoding/json"
+	"mudos/internal/confine"
 	"net/http"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -35,7 +35,10 @@ func RegisterHTTPHandlers(mux *http.ServeMux, reg WorldRegistry, commonStaticDir
 			http.NotFound(w, r)
 			return
 		}
-		serveSafeFile(w, r, rt.ThemeDir(), parts[2])
+		// 以世界目錄為界：主題目錄與其中的檔案都可能是世界夾帶的連結
+		if strings.Trim(parts[2], "/") == "" || !confine.ServeFile(w, r, filepath.Dir(filepath.Dir(rt.ThemeDir())), themeSubdir, parts[2]) {
+			http.NotFound(w, r)
+		}
 	})
 
 	if commonStaticDir != "" {
@@ -45,39 +48,9 @@ func RegisterHTTPHandlers(mux *http.ServeMux, reg WorldRegistry, commonStaticDir
 			if relReq == "" {
 				relReq = "index.html"
 			}
-			serveSafeFile(w, r, commonStaticDir, relReq)
+			if !confine.ServeFile(w, r, commonStaticDir, "", relReq) {
+				http.NotFound(w, r)
+			}
 		})
 	}
-}
-
-func serveSafeFile(w http.ResponseWriter, r *http.Request, baseDir, relReq string) {
-	cleanBase := filepath.Clean(baseDir)
-	cleanRel := strings.TrimPrefix(path.Clean("/"+relReq), "/")
-	if cleanRel == "" {
-		http.NotFound(w, r)
-		return
-	}
-
-	candidate := filepath.Join(cleanBase, cleanRel)
-	relCheck, err := filepath.Rel(cleanBase, filepath.Clean(candidate))
-	if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
-		http.NotFound(w, r)
-		return
-	}
-
-	info, err := os.Stat(candidate)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	if info.IsDir() {
-		indexCandidate := filepath.Join(candidate, "index.html")
-		if idxInfo, idxErr := os.Stat(indexCandidate); idxErr == nil && !idxInfo.IsDir() {
-			http.ServeFile(w, r, indexCandidate)
-			return
-		}
-		http.NotFound(w, r)
-		return
-	}
-	http.ServeFile(w, r, candidate)
 }

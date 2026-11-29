@@ -1,9 +1,9 @@
 package gateway
 
 import (
+	"mudos/internal/confine"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"runtime/debug"
 
@@ -54,6 +54,9 @@ type WorldRegistry interface {
 	List() []WorldInfo
 }
 
+// themeSubdir 是世界目錄中主題資源的位置
+var themeSubdir = filepath.Join("web", "theme")
+
 // DriverRuntime 將 *driver.Driver 包裝為具備 panic 隔離的 WorldRuntime
 type DriverRuntime struct {
 	manifest WorldManifest
@@ -65,9 +68,11 @@ type DriverRuntime struct {
 func NewDriverRuntime(manifest WorldManifest, d *driver.Driver, worldDir string) *DriverRuntime {
 	themeDir := ""
 	if worldDir != "" {
-		candidate := filepath.Join(worldDir, "web", "theme")
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			themeDir = candidate
+		// 主題目錄本身也可能是世界夾帶的連結
+		if theme, err := confine.New(worldDir, themeSubdir); err == nil {
+			if info, err := theme.Stat(); err == nil && info.IsDir() {
+				themeDir = theme.String()
+			}
 		}
 	}
 	return &DriverRuntime{
@@ -214,12 +219,7 @@ func (r *DriverRuntime) SaveWebFile(pConn *driver.PlayerConnection, path, conten
 			errMsg = err.Error()
 			return
 		}
-		if err := os.MkdirAll(filepath.Dir(fullPath), 0755); err != nil {
-			r.driver.TellObject(obj, "❌ 存檔失敗：無法建立目錄\n")
-			errMsg = err.Error()
-			return
-		}
-		if err := os.WriteFile(fullPath, []byte(content), 0644); err != nil {
+		if err := fullPath.WriteFile([]byte(content), 0644); err != nil {
 			r.driver.TellObject(obj, "❌ 存檔失敗："+err.Error()+"\n")
 			errMsg = err.Error()
 			return

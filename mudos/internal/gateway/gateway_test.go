@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"mudos/internal/confine"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -139,7 +140,10 @@ func TestLoadWorldsAndHTTPHandlers(t *testing.T) {
 
 	// Path traversal blocked
 	recTrav := httptest.NewRecorder()
-	serveSafeFile(recTrav, httptest.NewRequest(http.MethodGet, "/worlds/alpha/theme/../../manifest.json", nil), filepath.Join(worldsDir, "alpha", "web", "theme"), "../../manifest.json")
+	if confine.ServeFile(recTrav, httptest.NewRequest(http.MethodGet, "/", nil), filepath.Join(worldsDir, "alpha"), themeSubdir, "../../manifest.json") {
+		t.Fatal("traversal served")
+	}
+	recTrav.WriteHeader(http.StatusNotFound)
 	if recTrav.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 on traversal, got %d", recTrav.Code)
 	}

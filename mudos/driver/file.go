@@ -2,9 +2,9 @@
 package driver
 
 import (
+	"mudos/internal/confine"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -79,11 +79,8 @@ func isWithinBase(baseDir, targetPath string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// SearchLayer 表示磁碟掃描時的一個實體層與對應的目標路徑
-type SearchLayer struct {
-	BaseDir  string
-	FullPath string
-}
+// SearchLayer 是磁碟掃描時的一個實體層與對應的目標位置
+type SearchLayer = confine.Path
 
 // ReadLayers 回傳依優先順序排列的磁碟讀取層：上層 MudLibPath 優先，其次 CommonPath
 func (d *Driver) ReadLayers() []string {
@@ -124,61 +121,70 @@ func (d *Driver) resolveSpecialTarget(relPath string) (baseDir, fullPath string,
 // ResolveSearchPaths 回傳讀取/列舉檔案時應依序掃描的實體層（/data 與 /log 優先導向 DataPath / LogPath）
 func (d *Driver) ResolveSearchPaths(virtualPath string) ([]SearchLayer, error) {
 	relPath := strings.TrimPrefix(d.NormalizePath(virtualPath), "/")
+	var result []SearchLayer
+	add := func(base, rel string) error {
+		layer, err := confine.New(base, rel)
+		if err != nil {
+			return fmt.Errorf("chroot violation: %s", virtualPath)
+		}
+		result = append(result, layer)
+		return nil
+	}
 	if baseDir, target, ok, err := d.resolveSpecialTarget(relPath); err != nil {
 		return nil, err
 	} else if ok {
-		result := []SearchLayer{{BaseDir: baseDir, FullPath: target}}
-		for _, layer := range d.ReadLayers() {
-			fullPath := filepath.Join(layer, relPath)
-			if !isWithinBase(layer, fullPath) {
-				return nil, fmt.Errorf("chroot violation: %s", virtualPath)
-			}
-			result = append(result, SearchLayer{BaseDir: layer, FullPath: fullPath})
+		rel, err := filepath.Rel(baseDir, target)
+		if err != nil {
+			return nil, fmt.Errorf("chroot violation: %s", virtualPath)
 		}
-		return result, nil
-	} else {
-		var result []SearchLayer
-		for _, layer := range d.ReadLayers() {
-			fullPath := filepath.Join(layer, relPath)
-			if !isWithinBase(layer, fullPath) {
-				return nil, fmt.Errorf("chroot violation: %s", virtualPath)
-			}
-			result = append(result, SearchLayer{BaseDir: layer, FullPath: fullPath})
+		if err := add(baseDir, rel); err != nil {
+			return nil, err
 		}
-		return result, nil
 	}
+	for _, layer := range d.ReadLayers() {
+		if !isWithinBase(layer, filepath.Join(layer, relPath)) {
+			return nil, fmt.Errorf("chroot violation: %s", virtualPath)
+		}
+		if err := add(layer, relPath); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
 }
 
-// ResolveWritePath 將虛擬路徑解析為可寫實體路徑（/data -> DataPath, /log -> LogPath, 其餘 -> MudLibPath），嚴格禁止寫入 CommonPath 或逃出 Chroot
-func (d *Driver) ResolveWritePath(virtualPath string) (string, error) {
+// ResolveWritePath 將虛擬路徑解析為可寫位置（/data -> DataPath, /log -> LogPath, 其餘 -> MudLibPath），嚴格禁止寫入 CommonPath 或逃出 Chroot
+func (d *Driver) ResolveWritePath(virtualPath string) (confine.Path, error) {
 	relPath := strings.TrimPrefix(d.NormalizePath(virtualPath), "/")
-	if _, target, ok, err := d.resolveSpecialTarget(relPath); err != nil {
-		return "", err
+	if baseDir, target, ok, err := d.resolveSpecialTarget(relPath); err != nil {
+		return confine.Path{}, err
 	} else if ok {
-		return target, nil
+		rel, err := filepath.Rel(baseDir, target)
+		if err != nil {
+			return confine.Path{}, fmt.Errorf("chroot violation: %s", virtualPath)
+		}
+		return confine.New(baseDir, rel)
 	}
-	fullPath := filepath.Join(d.Config.MudLibPath, relPath)
-	if !isWithinBase(d.Config.MudLibPath, fullPath) {
-		return "", fmt.Errorf("chroot violation: %s", virtualPath)
+	if !isWithinBase(d.Config.MudLibPath, filepath.Join(d.Config.MudLibPath, relPath)) {
+		return confine.Path{}, fmt.Errorf("chroot violation: %s", virtualPath)
 	}
-	return fullPath, nil
+	return confine.New(d.Config.MudLibPath, relPath)
 }
 
 // ResolveReadPath 依 DataPath/LogPath -> MudLibPath -> CommonPath 順序尋找磁碟中存在的檔案或目錄
-func (d *Driver) ResolveReadPath(virtualPath string) (string, bool, error) {
+func (d *Driver) ResolveReadPath(virtualPath string) (confine.Path, bool, error) {
 	layers, err := d.ResolveSearchPaths(virtualPath)
 	if err != nil {
-		return "", false, err
+		return confine.Path{}, false, err
 	}
 	cleanCommon := filepath.Clean(d.Config.CommonPath)
 	cleanMudLib := filepath.Clean(d.Config.MudLibPath)
 	for _, layer := range layers {
-		if _, err := os.Stat(layer.FullPath); err == nil {
-			isCommon := d.Config.CommonPath != "" && filepath.Clean(layer.BaseDir) == cleanCommon && cleanCommon != cleanMudLib
-			return layer.FullPath, isCommon, nil
+		if _, err := layer.Stat(); err == nil {
+			isCommon := d.Config.CommonPath != "" && filepath.Clean(layer.Base) == cleanCommon && cleanCommon != cleanMudLib
+			return layer, isCommon, nil
 		}
 	}
-	return "", false, fmt.Errorf("file not found: %s", virtualPath)
+	return confine.Path{}, false, fmt.Errorf("file not found: %s", virtualPath)
 }
 
 // ReadExactFile 讀取精確路徑的檔案（不自動補 .c），支援 DataPath/LogPath -> MudLibPath -> CommonPath -> EmbeddedFS
@@ -193,8 +199,8 @@ func (d *Driver) ReadExactFile(filename string) ([]byte, error) {
 		return nil, err
 	}
 	for _, layer := range layers {
-		if info, err := os.Stat(layer.FullPath); err == nil && !info.IsDir() {
-			return os.ReadFile(layer.FullPath)
+		if info, err := layer.Stat(); err == nil && !info.IsDir() {
+			return layer.ReadFile()
 		}
 	}
 
@@ -218,7 +224,7 @@ func (d *Driver) StatOverlay(filename string) (fs.FileInfo, error) {
 		return nil, err
 	}
 	for _, layer := range layers {
-		if info, err := os.Stat(layer.FullPath); err == nil {
+		if info, err := layer.Stat(); err == nil {
 			return info, nil
 		}
 	}

@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"mudos/object"
@@ -289,13 +287,12 @@ func (d *Driver) registerPersistenceEfuns(obj *object.LPCObject) {
 				saveData[k] = lpcToGoValue(v)
 			}
 
-			os.MkdirAll(filepath.Dir(fullPath), 0755)
 			jsonData, err := json.MarshalIndent(saveData, "", "  ")
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
 
-			err = os.WriteFile(fullPath, jsonData, 0644)
+			err = fullPath.WriteFile(jsonData, 0644)
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}

@@ -3,10 +3,10 @@
 package preprocessor
 
 import (
+	"mudos/internal/confine"
 	"bufio"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -608,8 +608,12 @@ func (p *Preprocessor) readIncludeFile(currentFile, pathStr string, isSystem boo
 			if !isWithinBase(layer, fullPath) {
 				return "", nil, fmt.Errorf("chroot violation in #include: %s", pathStr)
 			}
-			if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
-				content, readErr := os.ReadFile(fullPath)
+			target, err := confine.New(layer, relPath)
+			if err != nil {
+				return "", nil, fmt.Errorf("chroot violation in #include: %s", pathStr)
+			}
+			if info, err := target.Stat(); err == nil && !info.IsDir() {
+				content, readErr := target.ReadFile()
 				if readErr == nil {
 					return relPath, content, nil
 				}

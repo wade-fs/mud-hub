@@ -106,7 +106,7 @@ int test_writes() {
 	}
 	// Leading "/../" clamps at virtual root inside worldDir, never touching commonDir
 	clampedPath, err := d.ResolveWritePath("/../common/secret.txt")
-	if err != nil || !isWithinBase(worldDir, clampedPath) {
+	if err != nil || !isWithinBase(worldDir, clampedPath.String()) {
 		t.Fatalf("expected /../common/secret.txt to clamp inside worldDir, got %q err=%v", clampedPath, err)
 	}
 

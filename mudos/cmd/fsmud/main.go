@@ -8,6 +8,7 @@ import (
 	"flag"
 	"io/fs"
 	"log"
+	"mudos/internal/confine"
 	"net/http"
 	"os"
 	"os/signal"
@@ -157,7 +158,7 @@ func main() {
 	})
 
 	// 混合模式網頁服務
-	setupStaticServer(*mudlib, *common)
+	setupStaticServer(http.DefaultServeMux, *mudlib, *common)
 
 	// 7. 啟動 Web 伺服器
 	log.Printf("Web 伺服器監聽中 :%s\n", *port)
@@ -171,28 +172,31 @@ func main() {
 	log.Println("👋 伺服器已停止")
 }
 
-func setupStaticServer(mudlib, common string) {
+func setupStaticServer(mux *http.ServeMux, mudlib, common string) {
 	// 若世界層擁有獨立主題資源 (web/theme/)，掛載於 /theme/
-	themeDir := filepath.Join(mudlib, "web", "theme")
-	if info, err := os.Stat(themeDir); err == nil && info.IsDir() {
-		log.Printf("🎨 [WEB] 掛載世界主題目錄: %s -> /theme/\n", themeDir)
-		http.Handle("/theme/", http.StripPrefix("/theme/", http.FileServer(http.Dir(themeDir))))
+	themeSubdir := filepath.Join("web", "theme")
+	if info, err := os.Stat(filepath.Join(mudlib, themeSubdir)); err == nil && info.IsDir() {
+		log.Printf("🎨 [WEB] 掛載世界主題目錄: %s -> /theme/\n", filepath.Join(mudlib, themeSubdir))
+		// 以世界目錄為界：主題目錄與其中的檔案都可能是世界夾帶的連結
+		mux.HandleFunc("/theme/", func(w http.ResponseWriter, r *http.Request) {
+			request := strings.TrimPrefix(r.URL.Path, "/theme/")
+			if request == "" || !confine.ServeFile(w, r, mudlib, themeSubdir, request) {
+				http.NotFound(w, r)
+			}
+		})
 	}
 
-	worldStatic := filepath.Join(mudlib, "web", "static")
-	var staticLayers []string
-	if info, err := os.Stat(worldStatic); err == nil && info.IsDir() {
-		staticLayers = append(staticLayers, worldStatic)
-	}
+	// 靜態網頁層：base 是管理者設定的目錄，dir 是其下（可能來自世界內容）的子目錄
+	type layer struct{ base, dir string }
+	var staticLayers []layer
+	candidates := []layer{{mudlib, filepath.Join("web", "static")}}
 	if common != "" {
-		commonStatic := filepath.Join(common, "web", "static")
-		if info, err := os.Stat(commonStatic); err == nil && info.IsDir() {
-			staticLayers = append(staticLayers, commonStatic)
-		}
+		candidates = append(candidates, layer{common, filepath.Join("web", "static")})
 	}
-	for _, rootWeb := range []string{"web", filepath.Join("web", "static")} {
-		if info, err := os.Stat(rootWeb); err == nil && info.IsDir() {
-			staticLayers = append(staticLayers, rootWeb)
+	candidates = append(candidates, layer{"web", ""}, layer{filepath.Join("web", "static"), ""})
+	for _, c := range candidates {
+		if info, err := os.Stat(filepath.Join(c.base, c.dir)); err == nil && info.IsDir() {
+			staticLayers = append(staticLayers, c)
 		}
 	}
 
@@ -214,29 +218,15 @@ func setupStaticServer(mudlib, common string) {
 		log.Printf("🌐 [WEB] 使用疊層磁碟網頁目錄: %v\n", staticLayers)
 	}
 
-	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		cleanReq := path.Clean("/" + r.URL.Path)
 		relReq := strings.TrimPrefix(cleanReq, "/")
 		if relReq == "" {
 			relReq = "index.html"
 		}
 
-		for _, dir := range staticLayers {
-			candidate := filepath.Join(dir, relReq)
-			relCheck, relErr := filepath.Rel(filepath.Clean(dir), filepath.Clean(candidate))
-			if relErr != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
-				continue
-			}
-			if info, err := os.Stat(candidate); err == nil {
-				if info.IsDir() {
-					indexCandidate := filepath.Join(candidate, "index.html")
-					if idxInfo, idxErr := os.Stat(indexCandidate); idxErr == nil && !idxInfo.IsDir() {
-						http.ServeFile(w, r, indexCandidate)
-						return
-					}
-					continue
-				}
-				http.ServeFile(w, r, candidate)
+		for _, l := range staticLayers {
+			if confine.ServeFile(w, r, l.base, l.dir, relReq) {
 				return
 			}
 		}

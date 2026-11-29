@@ -4,7 +4,6 @@ package driver
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"mudos/object"
 )
@@ -143,7 +142,7 @@ func (d *Driver) registerBufferEfuns(obj *object.LPCObject) {
 			if err != nil {
 				return &object.Nil{}
 			}
-			f, err := os.Open(fullPath)
+			f, err := fullPath.Open()
 			if err != nil {
 				return &object.Nil{}
 			}
@@ -210,8 +209,7 @@ func (d *Driver) registerBufferEfuns(obj *object.LPCObject) {
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
-			os.MkdirAll(filepath.Dir(fullPath), 0755)
-			f, err := os.OpenFile(fullPath, os.O_RDWR|os.O_CREATE, 0644)
+			f, err := fullPath.OpenFile(os.O_RDWR|os.O_CREATE, 0644)
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}

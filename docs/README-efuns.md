@@ -440,7 +440,7 @@
 ### `getenv()`
 - **語法**: `string getenv(string var)`
 - **說明**: 取得 OS 環境變數。
-- **範例**: `getenv("PATH")`
+- **範例**: `getenv("MUD_TEST_MODE")`（只開放允許清單中的名稱，目前僅 `MUD_TEST_MODE`；其他一律回傳 nil）
 
 ### `shutdown()`
 - **語法**: `void shutdown([int code])`

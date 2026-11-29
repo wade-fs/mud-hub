@@ -80,4 +80,6 @@
 
 ## 6. 隔離限制
 
+腳本與靜態網頁路由經由連結存取世界目錄以外的檔案會被拒絕（`internal/confine`）。指向目錄內的相對連結可用，絕對路徑的連結不可用。
+
 所有世界位於同一 OS 程序：沒有記憶體或 CPU 配額，也不是 sandbox。詳見 `docs/phase1-multiworld-review.md` 4.2。

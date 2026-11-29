@@ -2,9 +2,9 @@
 package driver
 
 import (
+	"io/fs"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -84,20 +84,13 @@ func (d *Driver) registerStringEfuns(obj *object.LPCObject) {
 
 			merged := make(map[string]fileInfo)
 			for idx := len(layers) - 1; idx >= 0; idx-- {
-				layer := layers[idx].BaseDir
-				fullPath := layers[idx].FullPath
+				target := layers[idx]
 
 				if recursive {
 					// ── 模式 1：遞迴掃描目錄 ──
-					info, err := os.Stat(fullPath)
+					info, err := target.Stat()
 					if err == nil && info.IsDir() {
-						filepath.WalkDir(fullPath, func(path string, entry os.DirEntry, err error) error {
-							if err != nil || path == fullPath {
-								return nil
-							}
-							rel, _ := filepath.Rel(fullPath, path)
-							rel = filepath.ToSlash(rel)
-
+						target.Walk(func(rel string, entry fs.DirEntry) {
 							info, _ := entry.Info()
 							var size, mtime int64
 							if info != nil {
@@ -116,22 +109,18 @@ func (d *Driver) registerStringEfuns(obj *object.LPCObject) {
 								MTime: mtime,
 								IsDir: entry.IsDir(),
 							}
-							return nil
 						})
 					}
 				} else if strings.Contains(searchPath, "*") || strings.Contains(searchPath, "?") {
 					// ── 模式 2a：萬用字元 (例如 /cmds/*.c) ──
-					matches, err := filepath.Glob(fullPath)
+					matches, err := target.Glob()
 					if err == nil {
 						for _, match := range matches {
-							if !isWithinBase(layer, match) {
-								continue
-							}
-							info, err := os.Stat(match)
+							info, err := match.Stat()
 							if err != nil {
 								continue
 							}
-							_, name := filepath.Split(match)
+							name := filepath.Base(match.Rel)
 							if info.IsDir() {
 								name += "/"
 							}
@@ -145,7 +134,7 @@ func (d *Driver) registerStringEfuns(obj *object.LPCObject) {
 					}
 				} else {
 					// ── 模式 2b：單層目錄或單一檔案 ──
-					entries, err := os.ReadDir(fullPath)
+					entries, err := target.ReadDir()
 					if err == nil {
 						for _, entry := range entries {
 							info, _ := entry.Info()
@@ -165,8 +154,8 @@ func (d *Driver) registerStringEfuns(obj *object.LPCObject) {
 								IsDir: entry.IsDir(),
 							}
 						}
-					} else if info, statErr := os.Stat(fullPath); statErr == nil && !info.IsDir() {
-						_, name := filepath.Split(fullPath)
+					} else if info, statErr := target.Stat(); statErr == nil && !info.IsDir() {
+						name := filepath.Base(target.Rel)
 						merged[name] = fileInfo{
 							Name:  name,
 							Size:  info.Size(),
