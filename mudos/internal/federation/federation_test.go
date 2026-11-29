@@ -267,3 +267,28 @@ func TestCheckKeyLocation(t *testing.T) {
 		}
 	}
 }
+
+// 同時首次啟動的多個程序必須得到同一把金鑰，且都不失敗
+func TestIdentityConcurrentCreation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "node.key")
+	ids := make(chan string, 16)
+	for i := 0; i < cap(ids); i++ {
+		go func() {
+			id, err := LoadOrCreateIdentity(path)
+			if err != nil {
+				ids <- err.Error()
+				return
+			}
+			ids <- id.NodeID()
+		}()
+	}
+	first := <-ids
+	for i := 1; i < cap(ids); i++ {
+		if got := <-ids; got != first {
+			t.Errorf("got %s, first %s", got, first)
+		}
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+		t.Errorf("temporary files left behind: %v", entries)
+	}
+}

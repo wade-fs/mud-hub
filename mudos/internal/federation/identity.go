@@ -75,17 +75,28 @@ func LoadOrCreateIdentity(path string) (*Identity, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	// 先寫暫存檔再以 hard link 建立目標：其他程序只會看到完整的檔案，且不會覆寫既有金鑰
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".node-key-*") // 權限 0600
 	if err != nil {
 		return nil, err
 	}
-	err = pem.Encode(f, &pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	if closeErr := f.Close(); err == nil {
+	defer os.Remove(tmp.Name())
+	err = pem.Encode(tmp, &pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
-		os.Remove(path)
 		return nil, err
+	}
+	if err := os.Link(tmp.Name(), path); err != nil {
+		if !errors.Is(err, fs.ErrExist) {
+			return nil, err
+		}
+		raw, err := os.ReadFile(path) // 另一個程序搶先建立
+		if err != nil {
+			return nil, err
+		}
+		return parseIdentity(raw)
 	}
 	return id, nil
 }

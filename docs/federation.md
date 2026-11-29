@@ -24,6 +24,8 @@
 ./bin/mud -federation-url wss://hub.example/federation -federation-hub-id <Hub 啟動記錄中的節點 ID>
 ```
 
+**每台伺服器需要自己的金鑰。** Hub 以新連線取代相同金鑰的舊連線，共用金鑰的伺服器會不斷互相踢下線。`cmd/fsmud` 的預設路徑取自資料目錄的上一層，因此共用同一個 data 父目錄的多台單一世界伺服器（例如同一台機器上的 `data/fs` 與 `data/forgotten-space`）**必須各自指定 `-node-key`**。
+
 公開網路上請使用 `wss://`。舊的 `-hub` 旗標已停用（仍接受，只印警告）。
 
 **金鑰**：首次啟用時產生（Ed25519，權限 0600）。啟動記錄會印出節點 ID。**遺失金鑰等於換身分**，請備份；容器部署必須放在持久化磁碟（預設位置在 `/app/data`）。金鑰路徑落在世界可存取的目錄內時拒絕啟動。
@@ -55,7 +57,7 @@
 | `world.info` | 節點 | 已實作。有新節點上線時廣播本機各世界的 ID 與名稱 |
 | `node.online` / `node.offline` | 僅 Hub | 已實作 |
 | `error` | 僅 Hub | 已實作 |
-| `node.status` | 節點 | 保留類型，目前不傳送 |
+| `node.status` | 節點 | 已實作。各世界線上人數；有新節點上線時及每 60 秒廣播 |
 
 | 限制 | 值 |
 |---|---|
@@ -75,7 +77,7 @@
 | 函式 | 說明 |
 |---|---|
 | `int federation_chat(string text)` | 以目前玩家身分送出（本機各世界與 Hub）。寄件者名稱由 Driver 取得。沒有目前玩家時回傳 0。回傳 1 只代表本機已受理，不保證遠端收到 |
-| `mapping *federation_nodes()` | 在線的其他節點與其公告的世界 |
+| `mapping *federation_nodes()` | 在線的其他節點、其公告的世界與線上人數（皆為對方自行宣告） |
 | `p2p_broadcast(...)` | **已停用，不做任何事** |
 
 ## 5. 已移除的舊功能

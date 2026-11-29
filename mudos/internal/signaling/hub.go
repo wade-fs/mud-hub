@@ -477,7 +477,8 @@ func (h *Hub) deliverChatToWorlds(chat gateway.FederationChat) {
 		targets = reg.Runtimes()
 	}
 	for _, rt := range targets {
-		if chat.ToWorld != "" && chat.ToWorld != "*" && chat.ToWorld != rt.Manifest().WorldID {
+		// 單一世界模式的 runtime 以 "default" 註冊，且沒有其他世界可選，因此不過濾
+		if h.defaultWorld == nil && chat.ToWorld != "" && chat.ToWorld != "*" && chat.ToWorld != rt.Manifest().WorldID {
 			continue
 		}
 		if !h.worker(rt.WorldID()).tryPost(func() { rt.ReceiveFederationChat(chat) }) {

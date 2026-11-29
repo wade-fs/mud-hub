@@ -127,9 +127,18 @@ func (s *Service) connect(cfg Config) error {
 		drv.Exec(func() { name = drv.ServerID() })
 	}
 
+	// OnlineCount 不需要世界執行鎖，卡住的世界不會擋住公告
+	status := func() []federation.WorldStatus {
+		var out []federation.WorldStatus
+		for _, rt := range cfg.Worlds {
+			out = append(out, federation.WorldStatus{WorldID: rt.Manifest().WorldID, Online: rt.Driver().OnlineCount()})
+		}
+		return out
+	}
+
 	limit := federation.NewRateLimiter(inboundPerSecond, inboundBurst)
 	s.client, err = federation.NewClient(federation.ClientConfig{
-		Identity: identity, URL: url, HubID: hubID, Name: name, Worlds: worlds,
+		Identity: identity, URL: url, HubID: hubID, Name: name, Worlds: worlds, Status: status,
 		Handler: func(in federation.Inbound) {
 			if chat, ok := toChat(in); ok && limit.Allow(time.Now()) {
 				cfg.Hub.DeliverFederationChat(chat)
@@ -195,7 +204,7 @@ func (s *Service) peers() []driver.FederationPeer {
 	for _, n := range s.client.Nodes() {
 		p := driver.FederationPeer{NodeID: n.NodeID, Name: n.Name}
 		for _, w := range n.Worlds {
-			p.Worlds = append(p.Worlds, driver.FederationWorld{WorldID: w.WorldID, Name: w.Name})
+			p.Worlds = append(p.Worlds, driver.FederationWorld{WorldID: w.WorldID, Name: w.Name, Online: w.Online})
 		}
 		out = append(out, p)
 	}

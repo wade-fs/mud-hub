@@ -15,6 +15,7 @@ type FederationPeer struct {
 type FederationWorld struct {
 	WorldID string
 	Name    string
+	Online  int
 }
 
 func (d *Driver) registerFederationEfuns(obj *object.LPCObject) {
@@ -47,7 +48,7 @@ func (d *Driver) registerFederationEfuns(obj *object.LPCObject) {
 	})
 
 	// 語法: mapping *federation_nodes()
-	// 說明: 列出在線的其他伺服器: ({ ([ "node_id":, "name":, "worlds": ({ ([ "world_id":, "name": ]) }) ]) })
+	// 說明: 列出在線的其他伺服器: ({ ([ "node_id":, "name":, "worlds": ({ ([ "world_id":, "name":, "online": ]) }) ]) })
 	// 名稱由對方自行宣告，只有 node_id 經過認證。
 	obj.Vars.Set("federation_nodes", &object.Builtin{
 		Fn: func(args ...object.Object) object.Object {
@@ -61,6 +62,7 @@ func (d *Driver) registerFederationEfuns(obj *object.LPCObject) {
 					worlds.Elements = append(worlds.Elements, stringKeyMapping(map[string]object.Object{
 						"world_id": &object.String{Value: w.WorldID},
 						"name":     &object.String{Value: w.Name},
+						"online":   &object.Integer{Value: int64(w.Online)},
 					}))
 				}
 				list.Elements = append(list.Elements, stringKeyMapping(map[string]object.Object{

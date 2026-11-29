@@ -79,6 +79,16 @@ type WorldPayload struct {
 	Name    string `json:"name,omitempty"`
 }
 
+// StatusPayload 是 node.status 的內容：各世界目前的線上人數
+type StatusPayload struct {
+	Worlds []WorldStatus `json:"worlds"`
+}
+
+type WorldStatus struct {
+	WorldID string `json:"world_id"`
+	Online  int    `json:"online"`
+}
+
 type NodePayload struct {
 	NodeID    string `json:"node_id"`
 	PublicKey []byte `json:"public_key,omitempty"`

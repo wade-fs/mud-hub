@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -199,7 +200,7 @@ func TestClientsShareWorldInfo(t *testing.T) {
 	eventually(t, "world info", func() bool {
 		n := b.Nodes()
 		return len(n) == 1 && n[0].NodeID == aID.NodeID() && len(n[0].Worlds) == 2 &&
-			n[0].Worlds[0] == WorldPayload{WorldID: "alpha", Name: "甲界［x］"}
+			n[0].Worlds[0] == PeerWorld{WorldID: "alpha", Name: "甲界［x］"}
 	})
 	if len(bGot) != 0 {
 		t.Error("world.info must not reach the message handler")
@@ -228,4 +229,30 @@ func TestRelaySelfHostOnlyForHubKey(t *testing.T) {
 		t.Fatalf("hub could not join itself: %v", err)
 	}
 	self.Close()
+}
+
+func TestClientsShareNodeStatus(t *testing.T) {
+	h := startRelay(t, nil)
+	var online atomic.Int64
+	online.Store(2)
+	startClient(t, h.url, "a", func(c *ClientConfig) {
+		c.Worlds = []WorldPayload{{WorldID: "alpha", Name: "甲"}, {WorldID: "beta", Name: "乙"}}
+		c.StatusInterval = 100 * time.Millisecond
+		c.Status = func() []WorldStatus {
+			return []WorldStatus{{WorldID: "alpha", Online: int(online.Load())}, {WorldID: "beta", Online: -5}}
+		}
+	})
+	b, _, bGot := startClient(t, h.url, "b", nil)
+	see := func(want int) func() bool {
+		return func() bool {
+			n := b.Nodes()
+			return len(n) == 1 && len(n[0].Worlds) == 2 && n[0].Worlds[0].Online == want && n[0].Worlds[1].Online == 0
+		}
+	}
+	eventually(t, "initial status", see(2))
+	online.Store(7) // 定期公告更新
+	eventually(t, "periodic status", see(7))
+	if len(bGot) != 0 {
+		t.Error("node.status must not reach the message handler")
+	}
 }

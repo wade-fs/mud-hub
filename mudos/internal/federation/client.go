@@ -24,6 +24,9 @@ type ClientConfig struct {
 	Name string
 	// Worlds 是向其他節點公告的本機世界
 	Worlds []WorldPayload
+	// Status 回傳各世界線上人數，非 nil 時定期公告。由背景 goroutine 呼叫，不得阻塞。
+	Status         func() []WorldStatus
+	StatusInterval time.Duration // 預設 60s
 	// HubID 非空時，Hub 的公鑰指紋必須相符
 	HubID string
 	// Handler 收到其他節點通過所有驗證的訊息時呼叫，依序在單一 goroutine 執行，不可長時間阻塞
@@ -48,16 +51,27 @@ type peer struct {
 	key    ed25519.PublicKey
 	name   string
 	worlds map[string]string // world_id → 名稱
+	online map[string]int    // world_id → 線上人數
 }
 
 // maxPeerWorlds 限制單一節點可公告的世界數
 const maxPeerWorlds = 32
 
+// maxReportedOnline 是接受的線上人數上限（對方自行宣告）
+const maxReportedOnline = 100_000
+
+// PeerWorld 是其他節點公告的世界
+type PeerWorld struct {
+	WorldID string
+	Name    string
+	Online  int // 尚未收到狀態時為 0
+}
+
 // PeerInfo 是一個在線的其他節點。只有 NodeID 經過認證，其餘由對方自行宣告。
 type PeerInfo struct {
 	NodeID string
 	Name   string
-	Worlds []WorldPayload
+	Worlds []PeerWorld
 }
 
 var (
@@ -95,6 +109,9 @@ func NewClient(cfg ClientConfig) (*Client, error) {
 	}
 	if cfg.Burst <= 0 {
 		cfg.Burst = 20
+	}
+	if cfg.StatusInterval <= 0 {
+		cfg.StatusInterval = time.Minute
 	}
 	if cfg.MinBackoff <= 0 {
 		cfg.MinBackoff = time.Second
@@ -193,6 +210,20 @@ func (c *Client) session(ctx context.Context) error {
 	c.conn, c.hubID, c.peers = conn, NodeID(hubKey), map[string]peer{}
 	c.mu.Unlock()
 	log.Printf("📡 federation: 已連上 Hub %s，本機節點 ID %s", NodeID(hubKey), welcome.NodeID)
+	if c.cfg.Status != nil {
+		go func() {
+			ticker := time.NewTicker(c.cfg.StatusInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-conn.done:
+					return
+				case <-ticker.C:
+					c.sendStatus()
+				}
+			}
+		}()
+	}
 	defer func() {
 		conn.close()
 		c.mu.Lock()
@@ -237,6 +268,8 @@ func (c *Client) receive(raw []byte, hubKey ed25519.PublicKey, now time.Time) {
 		c.control(env)
 	case env.Type == TypeWorldInfo:
 		c.recordWorld(env)
+	case env.Type == TypeNodeStatus:
+		c.recordStatus(env)
 	case SentByNode(env.Type):
 		c.mu.Lock()
 		p, ok := c.peers[env.From.NodeID]
@@ -267,7 +300,7 @@ func (c *Client) control(env Envelope) {
 	case TypeNodeOnline:
 		// 公鑰必須與宣稱的 ID 相符
 		if len(p.PublicKey) == ed25519.PublicKeySize && NodeID(p.PublicKey) == p.NodeID {
-			c.peers[p.NodeID] = peer{key: p.PublicKey, name: CleanText(p.Name, MaxNameRunes), worlds: map[string]string{}}
+			c.peers[p.NodeID] = peer{key: p.PublicKey, name: CleanText(p.Name, MaxNameRunes), worlds: map[string]string{}, online: map[string]int{}}
 			c.scheduleAnnounce()
 		}
 	case TypeNodeOffline:
@@ -294,6 +327,7 @@ func (c *Client) scheduleAnnounce() {
 			// 盡力傳送：未連線或超速時略過
 			_ = c.Send(Address{NodeID: Broadcast}, w.WorldID, TypeWorldInfo, w)
 		}
+		c.sendStatus()
 	})
 }
 
@@ -313,6 +347,41 @@ func (c *Client) recordWorld(env Envelope) {
 	}
 }
 
+func (c *Client) sendStatus() {
+	if c.cfg.Status == nil {
+		return
+	}
+	worlds := c.cfg.Status()
+	if len(worlds) > maxPeerWorlds {
+		worlds = worlds[:maxPeerWorlds]
+	}
+	// 盡力傳送：下一次定期公告會補上
+	_ = c.Send(Address{NodeID: Broadcast}, "", TypeNodeStatus, StatusPayload{Worlds: worlds})
+}
+
+// recordStatus 以最新一則狀態整個取代先前的內容
+func (c *Client) recordStatus(env Envelope) {
+	var status StatusPayload
+	if json.Unmarshal(env.Payload, &status) != nil {
+		return
+	}
+	online := map[string]int{}
+	for _, w := range status.Worlds {
+		if len(online) >= maxPeerWorlds {
+			break
+		}
+		if w.WorldID != "" && w.WorldID != Broadcast && worldIDPattern.MatchString(w.WorldID) {
+			online[w.WorldID] = min(max(w.Online, 0), maxReportedOnline)
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if p, ok := c.peers[env.From.NodeID]; ok {
+		p.online = online
+		c.peers[env.From.NodeID] = p
+	}
+}
+
 // Nodes 回傳在線的其他節點及其公告的世界，依 ID 排序
 func (c *Client) Nodes() []PeerInfo {
 	c.mu.Lock()
@@ -321,9 +390,9 @@ func (c *Client) Nodes() []PeerInfo {
 	for id, p := range c.peers {
 		info := PeerInfo{NodeID: id, Name: p.name}
 		for worldID, name := range p.worlds {
-			info.Worlds = append(info.Worlds, WorldPayload{WorldID: worldID, Name: name})
+			info.Worlds = append(info.Worlds, PeerWorld{WorldID: worldID, Name: name, Online: p.online[worldID]})
 		}
-		slices.SortFunc(info.Worlds, func(a, b WorldPayload) int { return strings.Compare(a.WorldID, b.WorldID) })
+		slices.SortFunc(info.Worlds, func(a, b PeerWorld) int { return strings.Compare(a.WorldID, b.WorldID) })
 		out = append(out, info)
 	}
 	slices.SortFunc(out, func(a, b PeerInfo) int { return strings.Compare(a.NodeID, b.NodeID) })
