@@ -2,7 +2,7 @@
 package main
 
 import (
-	"encoding/json"
+	"errors"
 	"flag"
 	"io/fs"
 	"log"
@@ -15,6 +15,7 @@ import (
 
 	"mudos"
 	"mudos/driver"
+	"mudos/internal/manifest"
 	"mudos/internal/p2p"
 	"mudos/internal/signaling"
 )
@@ -33,6 +34,10 @@ func main() {
 	flag.Parse()
 
 	log.Printf("正在初始化 WebMUD 伺服器 (%s 模式)...", *mudlib)
+
+	if err := checkManifest(*mudlib); err != nil {
+		log.Fatalf("❌ 無法啟動世界: %v", err)
+	}
 
 	resolvedData := *dataDir
 	if resolvedData == "" {
@@ -209,6 +214,22 @@ func setupStaticServer(mudlib, common string) {
 	})
 }
 
+// checkManifest 驗證世界的 manifest。沒有 manifest 的 mudlib（如 testlib、嵌入式 mudlib）照舊可用。
+// 單一世界模式沒有其他世界可退，manifest 不合格時不啟動。
+func checkManifest(mudlibPath string) error {
+	mf, err := manifest.Load(mudlibPath, filepath.Base(filepath.Clean(mudlibPath)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, warning := range mf.Warnings {
+		log.Printf("⚠️ manifest: %s", warning)
+	}
+	return nil
+}
+
 // resolveDefaultDataPath 預設將可寫入的資料目錄放在與 mudlib/ 同層的 data/<world_id>/
 func resolveDefaultDataPath(mudlibPath string) string {
 	clean := filepath.Clean(mudlibPath)
@@ -218,13 +239,8 @@ func resolveDefaultDataPath(mudlibPath string) string {
 	}
 
 	worldID := base
-	if raw, err := os.ReadFile(filepath.Join(clean, "manifest.json")); err == nil {
-		var mf struct {
-			WorldID string `json:"world_id"`
-		}
-		if json.Unmarshal(raw, &mf) == nil && mf.WorldID != "" {
-			worldID = mf.WorldID
-		}
+	if mf, err := manifest.Load(clean, base); err == nil {
+		worldID = mf.WorldID
 	}
 
 	// 若路徑為 .../mudlib/worlds/<world>，data 與 mudlib 同層 (<root>/data/<world_id>)

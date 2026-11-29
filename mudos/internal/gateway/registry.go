@@ -1,19 +1,19 @@
 package gateway
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"mudos/driver"
+	"mudos/internal/manifest"
 )
 
 // Config 定義 Multi-World Gateway 的載入與路徑設定
@@ -98,30 +98,18 @@ func (r *Registry) StopAll() {
 	}
 }
 
-// worldIDPattern 限制 world_id 字元，因其會用於組合 data / log 實體路徑與 URL
-var worldIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-
 // loadWorld 載入單一世界並註冊。目錄內沒有 manifest.json 時視為非世界目錄，直接略過。
 func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, cleanUp time.Duration) (err error) {
-	manifestPath := filepath.Join(worldDir, "manifest.json")
-	raw, err := os.ReadFile(manifestPath)
+	mf, err := manifest.Load(worldDir, dirName)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		return fmt.Errorf("read %s: %w", manifestPath, err)
+		return err
 	}
-
-	var manifest WorldManifest
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		return fmt.Errorf("parse %s: %w", manifestPath, err)
-	}
-	if manifest.WorldID == "" {
-		manifest.WorldID = dirName
-	}
-	worldID := manifest.WorldID
-	if !worldIDPattern.MatchString(worldID) {
-		return fmt.Errorf("invalid world_id: %q", worldID)
+	worldID := mf.WorldID
+	for _, warning := range mf.Warnings {
+		log.Printf("⚠️ 世界 [%s]: %s", worldID, warning)
 	}
 	// 必須在啟動前檢查，否則重複的世界會先寫入既有世界的 data 目錄
 	if _, exists := reg.Get(worldID); exists {
@@ -160,12 +148,12 @@ func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, 
 		},
 	})
 
-	log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", worldID, manifest.Name, worldDir, dataPath)
+	log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", worldID, mf.Name, worldDir, dataPath)
 	if err := drv.Start(); err != nil {
 		return fmt.Errorf("start world %s: %w", worldID, err)
 	}
 
-	return reg.Register(NewDriverRuntime(manifest, drv, worldDir))
+	return reg.Register(NewDriverRuntime(mf, drv, worldDir))
 }
 
 // LoadWorlds 掃描 WorldsDir/*/manifest.json，為每個世界建立獨立 Driver 並啟動

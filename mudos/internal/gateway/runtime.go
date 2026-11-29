@@ -8,31 +8,23 @@ import (
 	"runtime/debug"
 
 	"mudos/driver"
+	"mudos/internal/manifest"
 	"mudos/object"
 )
 
-// WorldManifest 對應 mudlib/worlds/<world_id>/manifest.json 的世界描述
-type WorldManifest struct {
-	WorldID       string                       `json:"world_id"`
-	MudlibID      string                       `json:"mudlib_id,omitempty"`
-	Name          string                       `json:"name"`
-	NameEN        string                       `json:"name_en,omitempty"`
-	Description   string                       `json:"description,omitempty"`
-	StartRoom     string                       `json:"start_room,omitempty"`
-	Rating        string                       `json:"rating,omitempty"`
-	Features      map[string]bool              `json:"features,omitempty"`
-	I18nOverrides map[string]map[string]string `json:"i18n_overrides,omitempty"`
-}
+// WorldManifest 世界描述，格式與驗證規則見 internal/manifest
+type WorldManifest = manifest.Manifest
 
 // WorldInfo 對外公開的世界資訊與即時狀態（供 /api/worlds 回傳）
 type WorldInfo struct {
 	WorldID       string                       `json:"world_id"`
 	MudlibID      string                       `json:"mudlib_id,omitempty"`
+	Version       string                       `json:"version,omitempty"`
 	Name          string                       `json:"name"`
 	NameEN        string                       `json:"name_en,omitempty"`
 	Description   string                       `json:"description,omitempty"`
 	Rating        string                       `json:"rating,omitempty"`
-	Features      map[string]bool              `json:"features,omitempty"`
+	Features      map[string]any               `json:"features,omitempty"`
 	I18nOverrides map[string]map[string]string `json:"i18n_overrides,omitempty"`
 	OnlineCount   int                          `json:"online_count"`
 	HasTheme      bool                         `json:"has_theme"`
@@ -97,6 +89,7 @@ func (r *DriverRuntime) Info() WorldInfo {
 	return WorldInfo{
 		WorldID:       r.manifest.WorldID,
 		MudlibID:      r.manifest.MudlibID,
+		Version:       r.manifest.Version,
 		Name:          r.manifest.Name,
 		NameEN:        r.manifest.NameEN,
 		Description:   r.manifest.Description,
