@@ -1,0 +1,221 @@
+#include <combat.h>
+#include <ansi.h>A
+inherit SKILL;
+void sp_att3(object me, object victim, object  weapon, int damage);
+void sp_att1(object me, object victim, object  weapon, int damage);
+void sp_att2(object me, object victim, object  weapon, int damage);
+int kar=this_player()->query("kar",1);
+int cps=this_player()->query("cps",1);
+int str=this_player()->query("str",1);
+int cor=this_player()->query("cor",1);
+int int1=this_player()->query("int",1);
+int spi=this_player()->query("spi",1);
+int i;
+
+mapping *action = ({
+      ([      "action":
+"$N⤤$w@½M@ۡu" + HIC + "" + HIW + "" + HIC + "" + HIW + "" + HIC + "" + HIW + "y" + HIC + "" + HIW + "" + NOR + "v̪$wp@syM$n$lh",
+        "damage": 50,
+        "dodge":        -50,
+        "parry":        -20,
+        "damage_type":  "",
+        ]),
+      ([      "action":
+"$Nݷ$nӶաMN⤤$wXاJM@ۡu" + HIB + "" + HIW + "" + HIB + "" + HIW + "" + HIB + "" + HIW + "" + HIB + "" + HIW + "" + NOR + "v̪$wpyM$n$lth",
+        "damage": 50,
+        "dodge":        -50,
+        "parry":        -20,
+        "damage_type":  "",
+        ]),
+      ([      "action":
+"$NwwB餺uMuaʥ|Pj_FСM@ۡu" + HIY + "" + HIW + "c" + HIY + "" + HIW + "P" + HIY + "" + HIW + "I" + HIY + "" + HIW + "I" + NOR + "v̪$wpP©]cPMvpPP$n$lh",
+        "damage": 40,
+        "dodge":        -40,
+        "parry":        -20,
+        "damage_type":  "",
+        ]),
+      ([ "action":
+"$NάyMsCBM⤤$w@ۡu" + HIM + "" + HIW + "C" + HIM + "" + HIW + "B" + HIM + "" + HIW + "" + HIM + "" + HIW + "" + NOR + "v$nIh",
+           "damage":           30,
+           "dodge":           20,   
+           "parry":          -30,
+           "damage_type":  ""      
+          ]),
+              ([         "action":
+"$N⤤$wn̡MBkLyMa@ۡu" + HIG + "" + HIW + "" + HIG + "" + HIW + "s" + HIG + "" + HIW + "" + HIG + "" + HIW + "" + NOR + "vN$wXMsXTU$nIh",
+           "damage":         80,     
+           "dodge":          0,
+           "parry":         -50,
+           "force":          100,
+            "damage_type":  ""
+           ]),
+           ([      "action":
+"$NN̪$w|_Ma⤤$wܩۼơM@ۡu" + HIR + "" + HIW + "" + HIR + "" + HIW + "" + HIR + "" + HIW + "" + HIR + "" + HIW + "" + NOR + "vs$nI",
+           "damage":        70,
+           "dodge":        -30,
+           "parry":         10,
+              "damage_type": ""
+            ]),
+           ([       "action":
+"$NN$wMAAa$wۤƦMAǳƨϥXе@\n"
+"$N|xMNAMյꤣwA$nuݳzMաC",
+           "damage":        60,
+           "dodge":        -30,
+           "parry":         10,
+           "post_action":  (: sp_att1 :),
+              "damage_type":""
+          ]),  
+           ([        "action":
+"$NCCNuBaʥ|PyAww_$wAǳƨϥXе@\n"
+"$NuMCCAxOɭܤTA$nuI۬[C",
+           "damage":        70,
+           "dodge":        -30,
+           "parry":         10,
+           "post_action":  (: sp_att2 :),
+              "damage_type":""
+            ]),
+           ([         "action":
+"$NN$wCAAa⤤ۤƦCAǳƨϥXе@\n"
+"$N]Lkxx|CNA$nGIݬ}ۤkC", 
+           "damage":        70,
+           "dodge":        -30,
+           "parry":         10,
+           "post_action":  (: sp_att3 :),
+              "damage_type":"ζ"
+            ]),
+
+});
+
+// valid_learn uOˬdO_iH, b[ skill
+int valid_learn(object me)
+{
+  if ((int)me->query_skill("literate")*2<(int)me->query_skill("knowpen"))
+    return notify_fail("AŪѦr{פM⮩䤤DzC\n");
+  return 1;
+}
+
+int valid_enable(string usage)
+{
+        return (usage=="stabber")||(usage=="parry");
+}
+
+mapping query_action(object me, object weapon)
+{
+        return action[random(sizeof(action))];
+}
+
+void movedown(object me,object target, object weapon,int damage)
+{
+        if(random(8)>1)
+               return;
+        if(me->query("force")<20) return;
+        me->add("force",-20);
+          message_vision(HIG "$NϥX涳ykuCPʥޡv$nW޹DsIT\n" + NOR,me,target);
+        if
+(random(target->query("combat_exp"))<random(me->query("combat_exp")))
+          {
+               message_vision( GRN "G$nQ$NIM޹DQʡT\n" + NOR,me,target);
+                target->start_busy(me->query_skill("knowpen",1)/20);
+          }
+           else
+              message_vision(   GRN
+"GQ$nѯ}MSRC\n" + NOR,me,target);
+}
+
+// oӥuOd߬O_iHm, W[ skill Obo.
+int practice_skill(object me)
+{
+  object weapon;
+
+  me->receive_damage("sen",30);
+  if (me->query_skill("literate")*2<me->query_skill("knowpen"))
+    return notify_fail("AŪѦrM⮩䤤DzC\n");
+  if( !objectp(weapon = me->query_temp("weapon")) ||(string)weapon->query("skill_type")!="stabber")
+  {
+    return notify_fail("AnAXZ~m涳ykC\n");
+  }
+
+  if ((int)me->query("sen")<30)
+    return notify_fail("AMm涳ykC\n");
+  return 1;
+}
+
+string perform_action_file(string action)
+{
+        return CLASS_D("scholar")+"/knowpen/"+action;
+}
+
+void sp_att1(object me, object victim, object weapon, int damage)
+{
+    if(weapon->query("id")=="bird_pen")
+{
+message_vision(
+"" + HIW + "$NwgxꤧƽzMNAMզb$n|PvΦЯ" + NOR + "\n"
+"" + HIW + "        y㾧Сܡۡ" + HIY + "" + HIW + "" + HIW + "" + HIY + "" + HIW + "" + HIW + "" + HIY + "" + HIW + "" + HIW + "" + HIY + "" + HIW + "v" + HIW + "z" + NOR + "\n"
+"" + HIW + "ƽzMNPMNĬ@AMƽzꤣwA$nLkݳzMN쭫СC" + NOR + "\n",me,victim);
+victim->receive_wound("kee",me->query_skill("newpen",1)*2);
+         COMBAT_D->report_status(victim, 1);
+}
+       else
+{
+          victim->receive_wound("kee",me->query_skill("newpen",1)*1);
+          COMBAT_D->report_status(victim, 1);
+        }
+          me->add("force",-50);
+ }
+void sp_att2(object me, object victim, object weapon, int damage)
+{
+    if(weapon->query("id")=="wind_pen")
+{
+message_vision(
+"" + HIW + "$NAwwNuBJGߡAɯuRթAϥXЯ" + NOR + "\n"
+"" + HIW + "               y㾧С㷥ۡ" + HIC + "" + HIW + "g" + HIW + "" + HIC + "" + HIW + "l" + HIW + "" + HIC + "" + HIW + "" + HIW + "z" + NOR + "\n"
+"" + HIW + "$NuHxӥhAñaʥ|PyV$nA$npuЭ_C" + NOR + "\n",me,victim);
+         victim->receive_wound("kee",me->query_skill("newpen",1)*2);
+         victim->apply_condition("wind-stial",3);
+         COMBAT_D->report_status(victim, 1);
+}
+       else
+{
+          victim->receive_wound("kee",me->query_skill("newpen",1)*1);
+          COMBAT_D->report_status(victim, 1);
+        }
+          me->add("force",-100);
+ }
+void sp_att3(object me, object victim, object weapon, int damage)
+{
+    if(weapon->query("id")=="bird_sword_pen")
+{
+int i;
+for(i=1;i<=4;i++)
+{
+message_vision(HIW + "A_⤤ѻCAHNCAI}맮BAQyZϥXCۡI\n" + NOR,me,victim);
+switch(i)
+{
+case 1:
+message_vision(sprintf("$NϥXy" + HIC + "Cv㻤" + NOR + "zAHLƵ۰gb$nC\n"),me,victim);
+break;
+case 2:
+message_vision(sprintf("$NϥXy" + HIC + "Cաx" + NOR + "zAHLƼCէx$nC\n"),me,victim);
+break;
+case 3:
+message_vision(sprintf("$NϥXy" + HIC + "Cۡ" + NOR + "zAHLƼC۱V$nC\n"),me,victim
+);
+break;
+case 4:
+message_vision(sprintf("$NϥXy" + HIC + "CW" + NOR + "zAHWQCW$nC\n"),me,victim
+);
+break;
+}
+         victim->receive_wound("kee",50);
+ COMBAT_D->report_status(victim, 1);
+}
+}
+       else
+{
+          victim->receive_wound("kee",me->query_skill("newpen",1)*1);
+          COMBAT_D->report_status(victim, 1);
+        }
+          me->add("force",-100);
+ }
+      

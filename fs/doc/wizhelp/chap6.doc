@@ -1,0 +1,262 @@
+
+ĤG
+                       iжs軡
+
+eG
+@@@gLW@g~§Aڭ̤jaܤFѡAŮv@ΡBFTPBEDITRoom
+makerӽsg²檺жA@ӻжڤ@볣OɮצbPCsn
+ǰeWӡAD.pDNbuWEDITFAjDܴNbPCU
+ǫ᭫sCo`DnOоɩжs(ROOMMAKERҤF쪺)C
+
+:
+@Broommanerж²C
+    @ӻڭ̦pGRoommakerӽsܡALжO@ӫ²檺ж
+ӥBSCC(n]iHΦXANO^[[1;xm)Lڭ̤@몺C
+ⱱfunctionsNSΤFC
+HUNOroommakersgж:
+
+// Room: /u/c/chan/cl_room.c
+#include <room.h>            //sgɭnwq@UoӪOж
+inherit ROOM;               //o˥L~|ж@functionsAϥ
+void create ()              //D{q
+{
+  set ("short", "[1;37mtΰQ׫[2;37;0m");  //uԭz
+  set ("long", @LONG                               //ԭz
+
+                     t      Q      
+
+  oجOgQtΡBs@ΨLDQשжA
+  󪺰DΫĳAwja@_QBsC
+  
+LONG);
+
+  set("exits", ([ /* sizeof() == 5 */          //]wXf
+  "acelan" : "/u/a/acelan/workroom.c",
+  "up" : "/open/wiz/hall1.c",
+  "swy" : "/u/s/swy/workroom.c",
+  "anmy" : "/u/a/anmy/workroom.c",
+  "chan" : __DIR__"workroom.c",
+]));                                          //]w@ǰѼ
+  set("no_fight", 1);                        //ܤ԰B]k
+  set("light_up", 1);                        //γoOǤ
+  set("no_magic", 1);
+  setup();                                      //ܱNWgѼƧ[J
+}
+
+GBRoommakersgж:
+    ѩRoommakersgжAҽsXӪж²FAɧڭ̭ng@
+ϦӹFڭ̪nDҥHڤ@Vsж@VbPCUsbWǤWӡC
+    HUNO²檺:::
+
+// Room: /u/c/chan/workroom.c
+#include <command.h>   //INCLUDE @ǥn
+#include <mudlib.h>
+#include <room.h>
+#include <ansi.h>     //NC⪺
+inherit ROOM;         //ŧiж
+void create ()
+{
+  set ("short", "[1;37m~[1;0m");    //ΦbhFa....
+  set ("long", "  //ѩڭ̦ANSI.HҥHڭ̥iHHICƨөwqC
+  oOҳ]p" + HIC + "ȤѦB" + NOR + "yӦޤu@C
+  ۺK޸˳:\n"               //OoLONGNSF@...
+  HIW + "  HuzWŹq" + NOR + "(list)\n"
+  HIY + "  ìPǿ骺TqH˳\n"
+  HIC + "  Wiުʬݹq" + NOR + "(snop)\n"
+  HIR + "  WȪZy" + HIW + "pg" + HIR + "z\n"
+  HIC + "  ۰ܫO" + NOR + "
+  nO窺𮧩ҦbaC\n");
+  set("exits", ([
+  "snow" : "/open/snow/room/room2.c",
+  "cage" : "/u/c/cage/workroom.c",
+  "anmy" : "/u/a/anmy/workroom.c",
+  "down" : "/u/c/chan/fi_room.c",
+  "swy"  : "/u/s/swy/workroom.c",
+  "south" : __DIR__"room/restroom.c",
+  "lungshan" : "/open/wu/room/luroom18.c",
+  "hall1" : "/open/wiz/hall1.c",
+]));
+  set("light_up", 1);
+  setup();
+  call_other("/obj/board/chan_b","???");    //[JڪBOARD
+}
+void init()                //INIT()ODnOӧAapGYOܴN
+{                          //Y
+add_action("list_array","list");    //ҦpLISTSNOPN..LIST_ARRAY
+add_action("snop_array","snop");     //SNOP_ARRAY
+}
+int list_array(string str)        //LIST_ARRAYơASTRN@ӦriiL
+{                                //]SΨ
+int i,j=0;
+int n;
+object *glist,room;             //]ڭ̧ƪAtAҥHnwq
+glist=users();                 //XƫCX
+n=sizeof(glist);
+message_vision(HIW + "y" + HIC + "Z" + HIW + "za@\n" + NOR,this_player());
+message_vision(HIR + "<<---------------------------------->>\n" + NOR,this_player());
+  for(i=n-1;i>=0;i--){
+  if(glist[i]->query("class") == "fighter" ){
+   message_vision(glist[i]->query("name")+glist[i]->query("id")+":"+glist[i]->query("family/family_name")+"\n",this_player());
+                                            }
+                     }
+return 1;
+
+}
+/*
+int query_autoload()
+{
+if (this_player()->query("id") == "chan"  )
+  {
+   message_vision(HIR + "ѤWǤUqn!!!MQťj!!!ha\n" + NOR,this_player());
+   message_vision(HIR + "@D⪺V$Ngh\n" + NOR,this_player());
+   this_player()->set("kee",-100);
+  }
+   return 1;
+}
+*/
+int snop_array(string arg)
+{
+     object ob,me;
+     me=this_player();          //Nۤv
+     if(me->query("id") != "chan")
+       return notify_fail("uj~ťC\n");
+     if( !arg )
+      {
+       if( objectp(ob = query_snooping(me)) ) //obNa
+         write("A{bbť" + ob->query("name") + "Ҧ쪺TC\n");
+         return 1;
+      }
+   if( arg=="none" )
+       {
+   if( objectp(ob = query_snooping(me)))
+       write("Ať"+ob->query("name")+"Ҧ쪺TC\n");
+       snoop(me);
+       return 1;
+       }
+       ob = find_player(arg);
+
+   if (!ob) ob = find_object(arg);
+if(!ob)
+return notify_fail("SoӤHC\n");
+if (ob->query("id") == "chan"  )
+  {
+   message_vision(HIR + "ѤWǤUqn!!!MQťj!!!ha\n" + NOR,this_player());
+   message_vision(HIC + "@DpgV$NghiȪu\n" + NOR,this_player());
+   this_player()->set("kee",-100);
+   return 1;
+  }
+   if( me==ob ) return notify_fail("Х snop none ѰťC\n");
+     snoop(me, ob);
+     return 1;
+}
+bɥR@Ӯר::
+inherit ROOM;
+#include <room.h>
+#include <ansi.h>
+void create ()
+{
+  seteuid(getuid());
+        set("short",CYN + "ac" + NOR);
+        set("long", @LONG            //pGڭ̤bԭzW[C⪺ܴNo˼g
+Ai@t㪺pжAiжɧAıo@¡AA
+CCߺD·tAAMoıӤHQbo̡AL|ϳQK
+A\]]QKeALCYʤ]ʡAOALOO..
+LONG
+        );
+        set("exits", ([ /* sizeof() == 1 */
+  "south" : "/open/wu/room/gen17",
+]));
+  set("light_up", 1);
+  set("no_transmit",1);
+  set("no_auc",1);
+  set("need_key/south",1);       //]wdoorЦVkey@
+  create_door("south",HIB + "ŦK" + NOR,"north",DOOR_LOCKED);
+  set("objects", ([ /* sizeof() == 1 */    //[J@Ӫ g
+  "/open/wu/obj/ya1" : 1,
+]));
+  setup();
+}
+void init()
+{
+ add_action("free_ya","free");
+}
+
+int free_ya(string str)
+{
+  object ob,ob1;
+  ob=this_player();
+  if(!present("ya",environment(ob)))       //meONۤvΪa obN@
+    return notify_fail("HhӪŤFAA٩񤰻C\n");
+  if( str!="ya")
+    return notify_fail("An֧rC\n");
+  if( ob->query("force") > 1500)
+  {
+  message_vision(HIW + "$NB_O_" + HIC + "HBK" + HIW + ".........\n" + NOR,ob);
+ob->set("get_head",1);
+  write("\n");
+     ob1=present("ya",this_object());
+  destruct(ob1);
+  call_out("msg1",3,ob);
+  return 1;
+  }
+  else
+  {
+   message_vision(HIW + "$NB_OQn_" + HIC + "HBK" + NOR + "Aѩ󤺤OQKWHҫI!!\n" + NOR,ob);
+   ob->add("kee",-150);
+   return 0;
+  }
+}
+int msg1(object ob)
+{
+ message_vision("\n",ob);
+ message_vision("ugB_OAWoXz몺n\n",ob);
+  call_out("msg2",3,ob);
+  return 1;
+}
+int msg2(object ob)
+{
+  object ob1;
+  message_vision("gD: pl§A.....\n",ob);
+  message_vision("gVW@AF@n!!acWQX@Ӥj}AFXhC\n", ob) ;
+  set("exits/up","/open/ping/room/road4");
+  ob1=new("/open/wu/npc/ya");
+  ob1->move("/open/main/room/m11");
+  ob1->set("get_head",1);
+  message("mud",HIC + "gjnqD:" + HIW + "ڦۥѤF!!ڦۥѤF!!_ɨש{F\n" + NOR,users());
+  call_out("msg3",3,ob);
+  return 1;
+}
+int msg3(object ob)
+{
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom1");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom1");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom2");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom2");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom2");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom2");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom3");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom3");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom3");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom4");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom4");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom7");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom7");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom7");
+ new("/open/wu/npc/badnit")->move("/open/wu/room/luroom4");
+ message("mud",HIC + " qD:" + HIW
+               "cHoo!!!N]sqZLWa!!!!" + NOR,users());
+  call_out("msg4",3,ob);
+  return 1;
+ }
+int msg4(object ob)
+{
+message("mud",HIR + "\nGhYĹD:
+         ֥iHϳoZLETOHHH\n" + NOR,users());
+  return 1;
+}
+
+̫::
+    ݹLHWжЬ۫HAۤvӳ|F...oˤl..жN
+F......
+                                                        by Chan 07/27/98
+`N::ȨFSWIZѦҥ..YDgChan\i.TyX...._h...

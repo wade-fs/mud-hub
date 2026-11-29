@@ -1,0 +1,565 @@
+#include "/open/open.h"
+#include <ansi.h>
+int exert_sunforce();
+inherit NPC;
+inherit F_MASTER;
+string do_thief();
+string do_scar();
+string do_chao();
+string do_firecracker();
+string do_sixfingers();
+string do_tailong();
+string do_trouble();
+string do_chun();
+string do_help();
+string do_mark();
+string do_mime();
+string do_fan();
+string do_linpo();
+void add_record(string arg);
+string bad_man,record;
+void create()
+{
+        set_name("q",({"lord duan","lord","duan"}));
+        set("long","qKOӤWUʪn, Pɤ]OqaZǪĤQNǤH, "+
+        "MQ, ۦ@{l, @ǪZǫo]S, iOZ, "+
+        "]]p, q۬OD`ǯi, YQJqaZǪU, hDO@ѥͤiC\n");
+        set("gender","k");
+        set("class","scholar");
+        set("nickname","n");
+        set("combat_exp",3000000);
+        set("attitude","heroism");
+        set("age",50);
+        set("max_kee",10000);
+        set("kee",10000);
+        set("max_gin",10000);
+        set("gin",10000);
+        set("sen",10000);
+        set("max_sen",10000);
+        set("str", 44);
+        set("cor", 24);
+        set("cps", 45);
+        set("per", 30);
+        set("int", 42);
+        set("inquiry", ([
+        "thief"         : (: do_thief :),
+        "scar"          : (: do_scar :),
+        "sad_story"     : "YAD䤤t,NnAݤFC",
+        "chao"          : (: do_chao :),
+        "firecracker"   : (: do_firecracker :),
+        "@ߪkD"  : "o@ߪkDťwѬhݭM, uOLɦ^ӡC",
+        "߯C"      : (: do_sixfingers :),
+        "sx"        : (: do_tailong :),
+        "äl"          : (: do_trouble :),
+        "yӤl"      : (: do_chun :),
+        ""          : (: do_help :),
+        "]V"      : (: do_mark :),
+        "߯Cg"    : "Z\\y߯CznҦbZ_, ̭FsڳyqzǡC",
+        "ƶ"        : (: do_fan :),
+        "qŵ"          : (: do_mime :),
+        "iLB"      : "Oqa_~uqAvǷ|_BkAڰOoL@DڡC",
+        "iLBD"  : (: do_linpo :),
+        ]));
+        set("force",5000);
+        set("max_force",5000);
+        set("six_spsp",1);
+        set("force_factor", 20);
+        set_skill("cure", 60);
+        set("no_lyssa",1);
+        set_skill("dodge", 70);
+        set_skill("force",80);
+        set_skill("move", 70);
+        set_skill("parry", 70);
+        set_skill("stabber",120);
+        set_skill("unarmed",20);
+        set_skill("literate",120);
+        set_skill("sunforce",80);
+        set_skill("linpo-steps",100);
+        set_skill("six-fingers",100);
+        map_skill("force","sunforce");
+        map_skill("dodge","linpo-steps");
+        map_skill("move","linpo-steps");
+        map_skill("parry","six-fingers");
+        map_skill("stabber","six-fingers");
+        map_skill("unarmed","six-fingers");
+        set("functions/handwriting/level",100);
+        set("marks/sun-finger",1);
+        set("marks/six_sp",3);
+        set("chat_chance_combat", 100);
+        set("chat_msg_combat", ({
+                (: perform_action("stabber.handwriting") :),
+        }));
+        setup();
+        carry_object(PING_OBJ"neck0")->wear();
+        carry_object(PING_OBJ"cloud_fan");
+        add_money("gold",10);
+        create_family("qa",10,"xH");
+}
+
+void init()
+{
+        add_action("do_answer","answer");
+       add_action("do_title","show_fan_to_duan");
+        set_heart_beat(1);
+}
+void heart_beat()
+{
+        if( random(4) < 1 ){
+        if( is_fighting() ){
+                if( query("kee") < query("eff_kee") )
+                        command("exert recover");
+        }
+        else{
+                if( query("eff_kee") < query("max_kee") )
+                        command("exert heal");
+        }
+        }
+        :: heart_beat();
+}
+
+string do_thief()
+{
+        object me=this_player();
+        if( me->query_temp("thief") < 4 )
+          return("ʫjs....PڬqaܡS");
+        else
+        {
+          command("sigh");
+          return("..SQ..L....");
+        }
+}
+string do_scar()
+{
+        object me=this_player();
+        if( me->query_temp("thief") >= 3 )
+        {
+        if( me->query_temp("thief") == 3 )      me->set_temp("thief",4);
+          return("jskիᦳ@p˲, BϪOqa\\Z\\\\ܡSD..DOL..\n\n"+
+          "qJ``H䤧, Gb^QۤC\n\n"+
+          "qpD: ڤQA_oqˤߩ(sad_story)FCӤH,e..");
+        }
+        else
+          return("ԣ..֪˲S");
+}
+string do_chao()
+{
+        object me=this_player();
+        object key=new(PING_OBJ"key0");
+        if( me->query_temp("thief") >= 5 )
+        {
+          if( me->query_temp("thief") == 5 )    me->set_temp("thief",6);
+          command("say ..A]DFoƤF..OhݭAa..LF"+
+          "oh~, ڤ]ӭ{FC^ܦʫjs, ]Oqa"+
+          "ФPҭP, {bnޥX^, u@ӿk, NOΧڭ̬qaW"+
+          "pϤ, LݨFϤw|X{C");
+          message_vision("$N浹$n@K_͡C\n",this_object(),me);
+          key->move(me);
+          return("oOڭ̬qaxëǪ_, AiHbpΪM");
+        }
+}
+string do_firecracker()
+{
+        object me=this_player();
+        if( me->query_temp("thief") >= 6 )
+        {
+          if( me->query_temp("thief") == 6 )    me->set_temp("thief",7);
+          return("..pѤFMϥΤk, oMݭnbaU~, "
+          +"BbUensHsI....դFaC");
+        }
+        else
+          return("..A|DooM, ڦѹD!!");
+}
+
+string do_linpo()
+{
+        object me=this_player();
+
+        if(me->query("family/family_name")!="qa")
+          return "AݤӦhFaAoA!!";
+        if(me->query_skill("linpo-steps",1)!=100){
+          command("slap "+me->query("id"));
+          return "A򥻪٨SǦnANbQD???";
+        }
+
+        if(!me->query("quests/catch_thief"))
+          tell_object(me,"qpniDA:Aaणi~AA٬OOAݤF!!\n");
+        else
+          tell_object(me,"qͮ𪺻:A٤OQ^ӫq{F!!\n");
+        me->set("marks/ask_linpo",1);
+        return "";
+}
+
+//sWƶ..........by dhk
+string do_fan()
+{
+        object me=this_player();
+        if( me->query_temp("buy_ok") == 1 )
+        {
+        if( me->query("family/family_name") == "qa" )      me->set_temp("fan",1);
+          return("!!A|ƶS\n\n"+
+          "qJ``H䤧ALDGJMAݤFڴNiDAa!\n\n"+
+          "qۻDGƶD~@Zjv_ӤѤjvڭ̤jzq\n"+
+          "              ҥy@ǻZA]¤OjjAҥHV\n"+
+          "              uq󪽨tڤHB~u}̤ાAӦbڭ̳o@\n"+
+          "              ANOjvSeqŵfFC\n");
+        }
+        else
+          return("S");
+}
+
+//sWqŵ.......by dhk
+string do_mime()
+{
+        object me=this_player();
+        object letter=new("/open/ping/questsfan/obj/letter1.c");
+        if( me->query_temp("fan") == 1 && me->query_temp("letter_ok")==0)
+        {
+          if( me->query("family/family_name") == "qa" )     me->set_temp("mime",1);
+          command("say !!!.......۱qGQ~ejvSXANTLCڴƦ\n"+
+          "          HhMAL\\ӪCo˧a!!!!{UڴNAhMjvSC\n"+
+          "          ӦƶƧA]iHۤvݥLCکȤjvS|]ZLwM\n"+
+          "          ӤiCڳo@iAAvSAڷQL|^ADC\n"+
+          "\n");
+          message_vision("$N浹$n@iC\n",this_object(),me);
+          letter->move(me);
+          me->set_temp("letter_ok",1);
+          return("AohMjvSAioۤvUۤvC\n");
+        }
+        else
+         return("?");
+}
+
+string do_sixfingers()
+{
+        object me=this_player();
+        if( me->query("family/family_name")=="qa" && me->query("marks/six_sp")<=2)
+        {
+          me->set_temp("six_sp_quest",1);
+          return("
+              ڤjzqVӥH@P߯CDW, @TMm,
+              ߯COʦ~o@Hɱou, ]ysxz
+              򦹤@\\, gF@y߯CgzC");
+        }
+        else
+        {
+          command("kick"+me->query("id"));
+          return("³J!![gQ٤D߯C, hF!!");
+        }
+}
+
+string do_tailong()
+{
+        object me=this_player();
+        if( me->query_temp("six_sp_quest")==1)
+        {
+          me->set_temp("six_sp_quest",2);
+          return("
+              DOڤjzq󪺪Zǭ, Lh\\hyälzOsx
+              ۧU, ~oHLC");
+        }
+        else
+          return("AݨhF...");
+}
+
+string do_trouble()
+{
+        object me=this_player();
+        if( me->query_temp("six_sp_quest")==2)
+        {
+          me->set_temp("six_sp_quest",3);
+          return("
+              Lʾl~eӮc, ɡyyӤlzDH,
+              Ӥ@ץ, ڥosxU, ~oHáC");
+        }
+        else
+          return("{bDOӥ@, Ӫäl??");
+}
+
+string do_chun()
+{
+        object me=this_player();
+        if( me->query_temp("six_sp_quest")==3)
+        {
+          me->set_temp("six_sp_quest",4);
+          return("
+              H쬰ڬqaX޵ѪH, `~j, 
+              ϥLJ, ӧ󦨬|jcH, M`ZL, 
+              Z\\ݥ, u̩, LoQh~, Ať
+              , QOwbH@~OC");
+        }
+        else
+          return("yQӤ[z??UAynn!");
+}
+
+string do_help()
+{
+        object me=this_player();
+        if( me->query_temp("six_sp_quest")==5)
+        {
+          me->set_temp("six_sp_quest",6);
+          return("
+              yӤl٦bH, oisx, s߯Cg,
+              {, vAhsxۧUy]Vz, ȥ_gܦ^!!");
+        }
+        else
+          return("ԣ?A?XĤGNOZ, §ڤFC");
+}
+
+string do_mark()
+{
+        object me=this_player();
+        object mark=new(PING_OBJ"tai_mark");
+        if( me->query_temp("six_sp_quest")==6)
+        {
+          me->set_temp("six_sp_quest",7);
+          command("say ]VDsxh~, Ahۨ, u浹LH, LKDFC");
+          message_vision("$N浹$n@usOC\n",this_object(),me);
+          mark->move(me);
+          return("֥ha!");
+        }
+        else
+          return("]{OUѪ, ڨSYC");
+}
+
+int exert_sunforce()
+{
+        object ob=this_object();
+        if( !present("sunforce finger",ob) )
+        {
+          command("say n..ѤҴNAC");
+          command("exert sun-finger");
+          command("wield finger");
+        }
+        return 1;
+}
+
+int do_answer(string str)
+{
+        object me=this_player();
+        string *answer = ({
+        "`Y",
+        "hWh",
+        "vTH",
+        "yMns",
+        "Kץɪ",
+        "XLGH",
+        "@O",
+        "L",
+        "djyH",
+        "@BLɴ",
+        "Bs@M",
+        "ѷt@Hè",
+        "gս"
+        });
+        if(me->query_temp("answer") < 0);
+        else
+        {
+          if(str == answer[me->query_temp("answer")])
+          {
+            command("pat "+me->query("id"));
+            write("ܦnM" + RANK_D->query_respect(me) + "ǩl, h[VO, "+
+            "L饲ରqaoj, bWWߩmC\n");
+            command("recruit " + me->query("id") );
+            me->set("startroom",environment(me));
+            write("..A\\¥, vUA@uOaC\n");
+            message_vision("qwwXk, $NYʷ|ޤ@, ]q$NYW_FX....C\n",me);
+            me->improve_skill("sunforce",2);
+            command("smile "+me->query("id"));
+            write("nF, vwN@p@ߪkǻPA, AAAy, שjC\n");
+            CHANNEL_D->do_channel(this_object(), "chat",
+            sprintf("%sqa@F, Ʊjaॻۦ믫ULC",me->name(1)));
+          }
+          else
+          {
+            command("sigh "+me->query("id"));
+            write(RANK_D->query_respect(me)+"AǯiӲLF, ]\\Ӧhh~|y, "+
+            "UⴤFAӧڧa...\n");
+          }
+          me->delete_temp("answer");
+        }
+        return 1;
+}
+
+void attempt_apprentice(object me)
+{
+        int which;
+        string *question = ({
+        "Сy֤Uqz\nuOޤs\\@! ɤQ񶤣u! 񶤣ui`! .......v",
+        "ޡyuqz\nusq, HʹX? ĴpS, ....v",
+        "աyUWuz\nuᶡ@s, WuLۿ; |Mܩ, .....v",
+        "Wysz\nucbH, ӵL١Cݧgຸ, ߻a۰CĵFU, .....Cv",
+        "AyD{z\nueWն, @tUQsCʲæ󶷫跨h, .......Cv",
+        "yz\nu«BJM, Ȫ٫CChsCUgi@Ms, .......C",
+        "jyؽäKBhz\nuHͤۨ, ʦpѻPӡCi_i, .....v",
+        "թ~yqz\nub@l, ba@szKCѪa[ɺ, .......!",
+        "jFh, ^, ......v",
+        "AUDs, _@, ԤN_p.......",
+        "@Ʀpѧs, Ǧ½, jӦh֨.......",
+        "ٯuvC, @ͯu֪, 󺡨q.......",
+        "FѤU, nj, @ʲM{......."
+        });
+        which=random(sizeof(question));
+        if(me->query_temp("have_apprentice"))
+          write("o֤SF? UAӧaC\n");
+        else
+        {
+        write(" "+RANK_D->query_respect(me)+"QJڪU? ڪ\\߭׾i, "+
+        "YѨS@w¦, ۨϦӦ`CѤҳoNӸդ@էA, Yu߷QǪܴN^(answer)ڪDa\n");
+write("qwwu۹D:[1;36m"+question[which]+"[0m\n");
+        write("qMħD: A໡UӪyl?\n");
+        me->set_temp("have_apprentice",1);
+        me->set_temp("answer",which);
+        }
+}
+int accept_object(object me, object obj)
+{
+        if( obj->query("name") == "@ߪkD" )
+        {
+          command("pat "+getuid(me));
+          command("say ӦnF, OhݭUAܡS¤FC");
+          if( me->query("family/family_name") == "qa" && !me->query("marks/sun-finger") )
+          {
+            command("say JMA@eD\\, ګKNDWO۶Ǳ»PAaC");
+            write(this_object()->query("name")+"ݵۯDHtm@MC\n\n"+
+            "Aıoߤü{ŵMeq, Oty@PѡC\n\n"+
+            "[36mAOȹFWFC\n\n"+
+            "[1mAǷ|F@ߪkۡuƮ𬰵vC[0m\n\n");
+            if( me->query("force") < me->query("max_force") )
+              me->set("force",me->query("max_force"));
+            me->set("marks/sun-finger",1);
+          }
+          destruct(obj);
+        }
+        else if(obj->query("name")=="iLBb" && obj->query("linpo_quest"))
+        {
+          if(me->query("marks/ask_linpo")!=3){
+            write("qݤFݤWFAıo@IγB]SAOB\\"+
+                  obj->query("name")+"ӯH!!\n");
+            destruct(obj);
+          }
+          else{
+            command("say SANOoD");
+            command("think");
+            command("hmm");
+            command("say pGڨSOܡAoF֤FXAeҰOoǧڳwgйLAF!!\n");
+            command("give "+obj->query("id")+" to "+me->query("id"));
+            me->set("marks/ask_linpo",4);
+            command("say pGAuQiLBؾǷ|ANhqAa!!\n");
+          }
+        }
+        else
+        {
+        command("? "+getuid(me));
+        record="";
+        record=getuid(me)+"Fq@"+obj->query("name")+"b"+ctime(time())+"C";
+        add_record(record);
+        bad_man=getuid(me);
+        }
+        return 1;
+}
+
+void add_record(string arg)
+{
+        write_file("/u/b/bss/duan_record", arg);
+        return ;
+}
+
+void die()
+{
+        object winner = query_temp("last_damage_from");
+        int j;
+        if(!winner)
+        {
+          ::die();
+        return ;
+        }
+        if(!wizardp(winner)){
+        tell_object(users(),"\n\t[1my[36mѤUXڽ  @J򷳤R\n\t\tӹQ~ͯ  ӤHͤ@K[0m[1mz[0m\n"+
+        "\n\t[1mQڬqa, ѩ[33m"+winner->query("name")+"[0;1m\n\ti  [1;31mɤ]  B]  R][0m\n");
+        tell_object(users(),"\n\n[36mnѪŵeL@D[5myP[0mC\n\n\t[1;31mu[35m[31m[35m[31m[35mP[31m[35m[31mv[0m\n\n");
+        }
+    if(userp(winner) && winner->query_temp("not_robot") > 1 )
+    {
+        if ( winner->query_temp("bless")==1 )
+        {
+        j=random(-1);
+          if( j==7 || j==77 || j== 777 || j==1111 || j==55 || j==555 || j==1000 || j==4000 || j==3333 || j==2222 )
+          {
+          new("/open/sky/obj2/peace_stone")->move(environment(winner));
+          message_vision(HIM + "\nqqWUF@_ǪF!!\n" + NOR,winner);
+          write_file("/log/sky/obj2/peace_stone",sprintf("%s(%s) qUFM۩ %s\n",
+          winner->name(1),winner->query("id"),ctime(time())));
+          }
+        }else{
+        j=random(-1);
+          if( j==5 || j==15 || j== 150 || j==1500 || j==10 || j==100 || j==1000 || j==4000 || j==6666 || j==7777 )
+          {
+          new("/open/sky/obj2/peace_stone")->move(environment(winner));
+          message_vision(HIM + "\nqqWUF@_ǪF!!\n" + NOR,winner);
+          write_file("/log/sky/obj2/peace_stone",sprintf("%s(%s) qUFM۩ %s\n",
+          winner->name(1),winner->query("id"),ctime(time())));
+          }
+        }
+      }
+
+        :: die();
+}
+
+int accept_kill(object who)
+{
+
+        who=this_player();
+        if(who->query("id")==bad_man)
+        {
+        record="";
+        record=getuid(who)+"iQΧ@kqb"+ctime(time())+"C";
+        add_record(record);
+        }
+        command("unwield all");
+        command("wield fan");
+        command("kill "+who->query("id"));
+        command("exert sun-finger");
+        command("perform unarmed.handwriting");
+        command("wield finger");
+        return 1;
+}
+int accept_fight(object who)
+{
+        who=this_player();
+        if(who->query("id")==bad_man)
+        {
+        record="";
+        record=getuid(who)+"iQΧ@kqb"+ctime(time())+"C";
+        add_record(record);
+        }
+        command("unwield all");
+        command("wield fan");
+        command("exert sun-finger");
+        fight_ob(who);
+        command("perform unarmed.handwriting");
+        command("wield finger");
+        return 1;
+}
+int do_title()
+{
+  object me=this_player();
+  if(!me->query("marks/fan-finger")) return 0;
+  if(!me->query("make_ok"))
+  {
+if(me->query("gender")=="k")
+{
+me->set("title","" + HIY + "r" + NOR + "y" + HIC + "" + NOR + "" + HIC + "F" + NOR + "ҡz");
+  me->set("make_ok",1);
+tell_object(me,"AAnBnrI...@!!!\n");
+}
+else
+{
+me->set("title","" + HIM + "ަ" + NOR + "y" + HIY + "" + NOR + "" + HIY + "F" + NOR + "Zz");
+  me->set("make_ok",1);
+tell_object(me,"AAnBnrI...@!!!\n");
+}
+}
+else
+tell_object(me,"դUwgLtitleFC\n");
+  return 1;
+}
