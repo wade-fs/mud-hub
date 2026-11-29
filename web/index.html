@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>MudScript Multi-World Platform</title>
+    <style>
+        :root {
+            --bg-primary: #0b0e14;
+            --bg-secondary: #131822;
+            --bg-card: #1a2130;
+            --accent: #4CAF50;
+            --accent-dim: rgba(76, 175, 80, 0.22);
+            --text-main: #d6dde8;
+            --text-muted: #7f8a9e;
+            --border-color: #273144;
+        }
+        * { box-sizing: border-box; }
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+            background: var(--bg-primary);
+            color: var(--text-main);
+            font-family: 'Consolas', 'Noto Sans TC', monospace;
+            overflow: hidden;
+        }
+        #wrapper {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 310px;
+            grid-template-rows: auto minmax(0, 1fr) auto;
+            grid-template-areas:
+                "header header"
+                "look sidebar"
+                "send sidebar";
+            height: 100vh;
+            height: 100dvh;
+            width: 100%;
+            max-width: 100vw;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #header {
+            grid-area: header;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: max(8px, env(safe-area-inset-top)) 14px 8px 14px;
+            z-index: 600;
+            min-width: 0;
+        }
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            flex-shrink: 1;
+        }
+        #world-title {
+            font-weight: bold;
+            font-size: 15px;
+            color: var(--accent);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #world-badge {
+            font-size: 11px;
+            color: var(--text-muted);
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        #build-version {
+            font-size: 11px;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+        #header-tools {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            align-items: center;
+        }
+        .tool-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 5px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            white-space: nowrap;
+            transition: all 0.15s;
+        }
+        .tool-btn:hover, .tool-btn.active { border-color: var(--accent); color: var(--accent); }
+        .tool-btn.warn { border-color: #f59e0b; color: #fbbf24; }
+        .tool-btn.warn:hover { background: rgba(245, 158, 11, 0.15); }
+        .mobile-only-btn { display: none; }
+
+        /* 主閱讀視窗：置中、避免橫向捲動、支援單頁與捲動雙模式 */
+        #look-area {
+            grid-area: look;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 18px 20px;
+            font-size: 16px;
+            line-height: 1.65;
+            scroll-behavior: smooth;
+            position: relative;
+            min-width: 0;
+            min-height: 0;
+        }
+        #look-content {
+            width: 100%;
+            max-width: 760px;
+            margin: 0 auto;
+            padding-bottom: 16px;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+        body.screen-mode #look-content {
+            margin: auto;
+            background: rgba(19, 24, 34, 0.72);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 18px 18px 14px 18px;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+        }
+        #look-content > div {
+            white-space: pre-wrap;
+            margin-bottom: 4px;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+        }
+        #look-content pre, #look-content code {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            max-width: 100%;
+        }
+
+        #sidebar {
+            grid-area: sidebar;
+            background: var(--bg-secondary);
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            padding: 12px;
+            gap: 12px;
+            min-height: 0;
+        }
+        .mvvm-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px 12px;
+        }
+        .mvvm-card h3 {
+            margin: 0 0 8px 0;
+            font-size: 13px;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 4px;
+        }
+        .pill-btn {
+            display: inline-block;
+            margin: 2px 4px 2px 0;
+            padding: 4px 9px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--accent);
+            color: var(--text-main);
+            border-radius: 5px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .pill-btn:hover { background: var(--accent-dim); }
+        .stat-row { display: flex; justify-content: space-between; font-size: 13px; margin: 3px 0; }
+        .bar-track { height: 5px; background: #262e3d; border-radius: 3px; overflow: hidden; margin-bottom: 6px; }
+        .bar-fill { height: 100%; transition: width 0.25s; }
+
+        #send-area {
+            grid-area: send;
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            padding: 8px 12px max(8px, env(safe-area-inset-bottom)) 12px;
+            gap: 8px;
+            position: relative;
+            z-index: 600;
+            min-width: 0;
+        }
+        #msg {
+            flex: 1;
+            min-width: 0;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            color: #7cff7c;
+            padding: 10px 12px;
+            font-size: 16px;
+            border-radius: 6px;
+            outline: none;
+        }
+        #msg:focus { border-color: var(--accent); }
+        #msg.mask-mode { -webkit-text-security: disc !important; }
+        #btn-send {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .cmd-link {
+            display: inline-block;
+            color: var(--accent);
+            text-decoration: underline;
+            cursor: pointer;
+            font-weight: bold;
+            padding: 1px 4px;
+            border-radius: 4px;
+        }
+        .cmd-link:hover { background: var(--accent-dim); }
+
+        /* Lobby 置於 Grid 第二列起，永遠不會被 Header 遮住 */
+        #lobby-overlay {
+            grid-column: 1 / -1;
+            grid-row: 2 / -1;
+            background: radial-gradient(circle at top, #182235 0%, #0b0e14 75%);
+            z-index: 800;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px 16px max(24px, env(safe-area-inset-bottom)) 16px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            min-height: 0;
+        }
+        #lobby-overlay.active { display: flex; }
+        .lobby-box {
+            width: 100%;
+            max-width: 820px;
+            margin: auto;
+        }
+        .lobby-header { text-align: center; margin-bottom: 20px; }
+        .lobby-header h1 { margin: 0 0 8px 0; font-size: clamp(20px, 5vw, 26px); color: #fff; letter-spacing: 0.5px; }
+        .lobby-header p { margin: 0; color: var(--text-muted); font-size: 13px; }
+        #lobby-error {
+            display: none;
+            margin: 0 auto 14px auto;
+            padding: 10px 14px;
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid #ef4444;
+            color: #fca5a5;
+            border-radius: 6px;
+            font-size: 13px;
+            text-align: center;
+        }
+        .world-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 14px;
+        }
+        .world-card {
+            background: rgba(26, 33, 48, 0.94);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+        }
+        .world-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+        }
+        .world-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+        .world-name { font-size: 18px; font-weight: bold; color: #fff; }
+        .world-name-en { font-size: 11px; color: var(--accent); letter-spacing: 0.8px; margin-top: 2px; }
+        .world-online {
+            font-size: 12px; color: #86efac; background: rgba(34, 197, 94, 0.15);
+            border: 1px solid rgba(34, 197, 94, 0.35); padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+        }
+        .world-desc { font-size: 13px; color: var(--text-muted); line-height: 1.5; min-height: 20px; }
+        .world-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+        .world-tag {
+            font-size: 11px; color: var(--text-main); background: var(--bg-secondary);
+            border: 1px solid var(--border-color); padding: 2px 7px; border-radius: 4px;
+        }
+        .btn-enter-world {
+            margin-top: auto;
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 11px 14px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .btn-enter-world:hover { filter: brightness(1.08); }
+
+        /* 浮動面板與手機版抽屜 */
+        .overlay-panel {
+            position: fixed;
+            top: 54px;
+            left: 12px;
+            width: min(340px, calc(100vw - 24px));
+            max-height: calc(100dvh - 125px);
+            background: rgba(18, 22, 31, 0.98);
+            border: 1px solid var(--accent);
+            border-radius: 10px;
+            display: none;
+            flex-direction: column;
+            z-index: 900;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+            overflow: hidden;
+        }
+        .overlay-panel.active { display: flex; }
+        .panel-header {
+            padding: 10px 14px;
+            background: var(--bg-card);
+            font-weight: bold;
+            color: var(--accent);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .panel-content { flex: 1; overflow-y: auto; padding: 12px; }
+
+        #minimap-container {
+            position: sticky;
+            top: 0;
+            align-self: flex-end;
+            background: rgba(20, 24, 34, 0.92);
+            border: 1px solid var(--accent);
+            border-radius: 8px;
+            padding: 6px;
+            margin-bottom: 8px;
+            display: none;
+            grid-template-columns: repeat(5, 26px);
+            grid-template-rows: repeat(5, 26px);
+            gap: 3px;
+            z-index: 100;
+        }
+        .map-cell { background: #111; border: 1px solid #333; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+        .map-room { background: #2c3446; }
+        .map-center { background: #1976D2; color: #fff; }
+        .map-exit { cursor: pointer; border-color: var(--accent); }
+
+        #history-box {
+            position: absolute;
+            bottom: 100%;
+            left: 12px;
+            right: 12px;
+            background: var(--bg-card);
+            border: 1px solid var(--accent);
+            border-radius: 6px 6px 0 0;
+            max-height: 180px;
+            overflow-y: auto;
+            display: none;
+            z-index: 700;
+        }
+        .history-item { padding: 8px 14px; cursor: pointer; border-bottom: 1px solid var(--border-color); color: #7cff7c; font-size: 13px; }
+        .history-item:hover { background: var(--bg-secondary); }
+        .history-header { background: var(--bg-secondary); color: var(--text-muted); padding: 4px 12px; font-size: 11px; display: flex; justify-content: space-between; }
+
+        /* Web IDE */
+        #editor-layout { display: flex; flex: 1; overflow: hidden; }
+        #explorer-sidebar { width: 220px; background: #252526; border-right: 1px solid #333; display: flex; flex-direction: column; }
+        #explorer-header { padding: 8px 12px; background: #333; font-size: 11px; color: #aaa; display: flex; justify-content: space-between; border-bottom: 1px solid #444; }
+        #explorer-tree { flex: 1; overflow-y: auto; padding: 5px; font-size: 13px; }
+        .tree-item { padding: 4px 8px; cursor: pointer; border-radius: 3px; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tree-item:hover { background: #2a2d2e; }
+        .tree-folder { color: #dcb67a; }
+        .tree-file { color: #ccc; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* 手機與直式螢幕專屬最佳化 */
+        @media (max-width: 900px) {
+            #wrapper {
+                grid-template-columns: minmax(0, 1fr);
+                grid-template-areas:
+                    "header"
+                    "look"
+                    "send";
+            }
+            #header {
+                flex-direction: column;
+                align-items: stretch;
+                padding: max(8px, env(safe-area-inset-top)) 10px 8px 10px;
+                gap: 6px;
+            }
+            .header-left { justify-content: space-between; }
+            #build-version { display: none; }
+            #header-tools {
+                justify-content: flex-start;
+                gap: 5px;
+            }
+            .tool-btn { padding: 5px 8px; font-size: 12px; }
+            .mobile-only-btn { display: inline-block; }
+            #look-area {
+                padding: 12px 12px;
+                font-size: 15px;
+                line-height: 1.6;
+            }
+            body.screen-mode #look-content {
+                padding: 14px 14px 12px 14px;
+            }
+            #sidebar {
+                display: none;
+                position: fixed;
+                inset: 0;
+                z-index: 950;
+                border-left: none;
+                padding: max(16px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)) 14px;
+                background: rgba(11, 14, 20, 0.98);
+            }
+            #sidebar.mobile-open { display: flex; }
+            .overlay-panel {
+                top: auto;
+                bottom: 66px;
+                left: 10px;
+                right: 10px;
+                width: auto;
+                max-height: 62dvh;
+            }
+            #explorer-sidebar { width: 140px; }
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs/loader.js"></script>
+</head>
+<body>
+<div id="wrapper">
+    <div id="header">
+        <div class="header-left">
+            <div id="world-title">MudScript 多世界平台</div>
+            <span id="world-badge">大廳</span>
+            <span id="build-version">dev</span>
+        </div>
+        <div id="header-tools">
+            <button class="tool-btn warn" id="btn-switch-world" style="display:none;" onclick="leaveWorld()">🌐 切換世界</button>
+            <button class="tool-btn" id="btn-view-mode" onclick="toggleViewMode()" title="切換單頁刷新或終端捲動模式">📄 單頁</button>
+            <button class="tool-btn mobile-only-btn" id="btn-mobile-sidebar" onclick="toggleMobileSidebar()">📍 面板</button>
+            <button class="tool-btn" onclick="togglePanel('panel-cmds', this)">指令</button>
+            <button class="tool-btn" onclick="togglePanel('panel-socials', this)">社交</button>
+            <button class="tool-btn" onclick="sendCmd('look')">環顧</button>
+            <button class="tool-btn" onclick="sendCmd('score')">狀態</button>
+        </div>
+    </div>
+
+    <div id="look-area">
+        <div id="minimap-container"></div>
+        <div id="look-content"></div>
+    </div>
+
+    <aside id="sidebar">
+        <div style="display:flex;justify-content:space-between;align-items:center;" class="mobile-only-btn">
+            <strong style="color:var(--accent);font-size:14px;">世界與角色面板</strong>
+            <button class="tool-btn" onclick="toggleMobileSidebar(false)">✕ 關閉</button>
+        </div>
+        <div class="mvvm-card" id="room-vm-card">
+            <h3>📍 當前場景</h3>
+            <div id="vm-room-name" style="font-weight:bold;margin-bottom:6px;">尚未進入世界</div>
+            <div id="vm-room-exits" style="margin-bottom:6px;"></div>
+            <div id="vm-room-entities"></div>
+        </div>
+        <div class="mvvm-card" id="char-vm-card">
+            <h3>👤 角色狀態</h3>
+            <div id="vm-char-info" style="color:var(--text-muted);font-size:13px;">登入後顯示</div>
+        </div>
+        <div class="mvvm-card" id="quest-vm-card">
+            <h3>📜 任務追蹤</h3>
+            <div id="vm-quest-list" style="color:var(--text-muted);font-size:13px;">尚無進行中任務</div>
+        </div>
+    </aside>
+
+    <!-- 大廳世界選擇介面：置於 Grid 中央區塊，不會被 Header 遮擋 -->
+    <div id="lobby-overlay">
+        <div class="lobby-box">
+            <div class="lobby-header">
+                <h1>🌌 MudScript 多世界傳送門</h1>
+                <p>請選擇要進入的世界（每個世界角色與存檔完全獨立）</p>
+            </div>
+            <div id="lobby-error"></div>
+            <div id="world-grid" class="world-grid">
+                <div style="color:var(--text-muted);text-align:center;grid-column:1/-1;">正在載入世界清單...</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="send-area">
+        <div id="history-box"></div>
+        <input id="msg"
+               type="text"
+               placeholder="輸入指令..."
+               autocomplete="off"
+               readonly
+               onfocus="this.removeAttribute('readonly');"
+               onmousedown="this.removeAttribute('readonly');"
+               name="terminal_input_stream"
+               spellcheck="false">
+        <button id="btn-send" onclick="sendMsg()">發送</button>
+    </div>
+</div>
+
+<div id="panel-cmds" class="overlay-panel">
+    <div class="panel-header">指令列表 <span onclick="togglePanel('panel-cmds')" style="cursor:pointer">×</span></div>
+    <div id="cmds-area" class="panel-content">載入中...</div>
+</div>
+<div id="panel-socials" class="overlay-panel">
+    <div class="panel-header">社交動作 <span onclick="togglePanel('panel-socials')" style="cursor:pointer">×</span></div>
+    <div id="socials-area" class="panel-content"></div>
+</div>
+<div id="panel-editor" class="overlay-panel" style="width: min(920px, calc(100vw - 24px)); height: 80dvh; top: 10dvh; left: 50%; transform: translateX(-50%); border: 2px solid #2196F3;">
+    <div class="panel-header" style="background: #1565C0; color:#fff;">
+        <span id="editor-title">Editor</span>
+        <div style="display:flex; gap:10px;">
+            <button class="tool-btn" onclick="refreshExplorer()">🔄 重新整理</button>
+            <span onclick="closeEditor()" style="cursor:pointer; margin-left:10px;">×</span>
+        </div>
+    </div>
+    <div class="panel-content" style="display:flex; flex-direction:column; padding:0;">
+        <div id="editor-layout">
+            <div id="explorer-sidebar">
+                <div id="explorer-header">
+                    <span id="explorer-path">/</span>
+                    <span onclick="goParentDir()" style="cursor:pointer" title="上一層">⬆️</span>
+                </div>
+                <div id="explorer-tree"></div>
+            </div>
+            <div id="editor-container" style="flex:1; background:#1e1e1e;"></div>
+        </div>
+        <div style="background:#252526; padding:10px 14px; display:flex; gap:10px; border-top:1px solid #333;">
+            <button class="tool-btn" onclick="saveEditorFile()" style="background:#2196F3; border-color:#2196F3; color:#fff;">💾 Save (Ctrl+S)</button>
+            <button class="tool-btn" onclick="closeEditor()">❌ Close</button>
+            <span id="editor-status" style="margin-left:auto; font-size:12px; color:#aaa; align-self:center;"></span>
+        </div>
+    </div>
+</div>
+
+<script>
+let ws = null;
+let isInputHidden = false;
+let currentWorldId = "";
+let worldsCatalog = [];
+let screenMode = window.matchMedia("(max-width: 900px)").matches;
+let pendingScreenClear = false;
+const historyCmds = [];
+let histIdx = 0;
+const msgInput = document.getElementById("msg");
+const customThemeProps = [];
+
+function syncViewModeUI() {
+    document.body.classList.toggle("screen-mode", screenMode);
+    const btn = document.getElementById("btn-view-mode");
+    if (btn) {
+        btn.textContent = screenMode ? "📄 單頁" : "📜 捲動";
+        btn.classList.toggle("active", screenMode);
+    }
+}
+
+function toggleViewMode() {
+    screenMode = !screenMode;
+    syncViewModeUI();
+}
+
+function toggleMobileSidebar(force) {
+    const sb = document.getElementById("sidebar");
+    const open = typeof force === "boolean" ? force : !sb.classList.contains("mobile-open");
+    sb.classList.toggle("mobile-open", open);
+}
+
+function getPreferredLang() {
+    const lang = (navigator.language || "zh-TW").toLowerCase();
+    if (lang.startsWith("zh-cn") || lang.includes("hans")) return "zh-CN";
+    if (lang.startsWith("zh")) return "zh-TW";
+    return "en";
+}
+
+function findWorldMeta(worldId) {
+    return worldsCatalog.find(w => w.world_id === worldId) || null;
+}
+
+function getWorldI18nLabel(key, fallback) {
+    const meta = findWorldMeta(currentWorldId);
+    if (!meta || !meta.i18n_overrides) return fallback;
+    const lang = getPreferredLang();
+    const map = meta.i18n_overrides[lang] || meta.i18n_overrides["zh-TW"] || meta.i18n_overrides["en"];
+    return (map && map[key]) || fallback;
+}
+
+async function fetchWorlds() {
+    try {
+        const res = await fetch("/api/worlds");
+        if (!res.ok) return null;
+        const list = await res.json();
+        if (Array.isArray(list)) {
+            worldsCatalog = list;
+            renderLobby(list);
+            return list;
+        }
+    } catch (_) {}
+    return null;
+}
+
+function renderLobby(worlds) {
+    const grid = document.getElementById("world-grid");
+    if (!Array.isArray(worlds) || worlds.length === 0) {
+        grid.innerHTML = `<div style="color:var(--text-muted);text-align:center;grid-column:1/-1;">目前沒有可用的世界</div>`;
+        return;
+    }
+    grid.innerHTML = "";
+    worlds.forEach(w => {
+        const card = document.createElement("div");
+        card.className = "world-card";
+
+        const head = document.createElement("div");
+        head.className = "world-card-head";
+        const titleWrap = document.createElement("div");
+        const nameEl = document.createElement("div");
+        nameEl.className = "world-name";
+        nameEl.textContent = w.name || w.world_id;
+        titleWrap.appendChild(nameEl);
+        if (w.name_en) {
+            const enEl = document.createElement("div");
+            enEl.className = "world-name-en";
+            enEl.textContent = w.name_en;
+            titleWrap.appendChild(enEl);
+        }
+        const onlineEl = document.createElement("div");
+        onlineEl.className = "world-online";
+        onlineEl.textContent = `${w.online_count ?? 0} 人在線`;
+        head.appendChild(titleWrap);
+        head.appendChild(onlineEl);
+        card.appendChild(head);
+
+        const descEl = document.createElement("div");
+        descEl.className = "world-desc";
+        descEl.textContent = w.description || `世界代號：${w.world_id}（分級：${w.rating || "general"}）`;
+        card.appendChild(descEl);
+
+        if (w.features) {
+            const tagsEl = document.createElement("div");
+            tagsEl.className = "world-tags";
+            Object.entries(w.features)
+                .filter(([, enabled]) => Boolean(enabled))
+                .slice(0, 6)
+                .forEach(([k]) => {
+                    const tag = document.createElement("span");
+                    tag.className = "world-tag";
+                    tag.textContent = k;
+                    tagsEl.appendChild(tag);
+                });
+            card.appendChild(tagsEl);
+        }
+
+        const btn = document.createElement("button");
+        btn.className = "btn-enter-world";
+        btn.textContent = "進入世界 →";
+        btn.onclick = () => selectWorld(w.world_id);
+        card.appendChild(btn);
+
+        grid.appendChild(card);
+    });
+}
+
+function showLobby(worlds) {
+    document.getElementById("lobby-overlay").classList.add("active");
+    document.getElementById("btn-switch-world").style.display = "none";
+    document.getElementById("world-badge").textContent = "大廳";
+    document.getElementById("world-title").textContent = "MudScript 多世界平台";
+    document.title = "MudScript Multi-World Platform";
+    if (Array.isArray(worlds)) {
+        worldsCatalog = worlds;
+        renderLobby(worlds);
+    } else {
+        fetchWorlds();
+    }
+}
+
+function hideLobby() {
+    document.getElementById("lobby-overlay").classList.remove("active");
+    document.getElementById("lobby-error").style.display = "none";
+}
+
+function showLobbyError(message) {
+    const errBox = document.getElementById("lobby-error");
+    if (!errBox) return;
+    errBox.textContent = message || "無法進入世界";
+    errBox.style.display = "block";
+}
+
+function clearWorldView() {
+    document.getElementById("look-content").innerHTML = "";
+    document.getElementById("minimap-container").style.display = "none";
+    document.getElementById("minimap-container").innerHTML = "";
+    document.getElementById("vm-room-name").textContent = "登入中...";
+    document.getElementById("vm-room-exits").innerHTML = "";
+    document.getElementById("vm-room-entities").innerHTML = "";
+    document.getElementById("vm-char-info").innerHTML = `<span style="color:var(--text-muted);font-size:13px;">登入後顯示</span>`;
+    document.getElementById("vm-quest-list").textContent = "尚無進行中任務";
+    document.getElementById("cmds-area").innerHTML = "載入中...";
+    document.getElementById("socials-area").innerHTML = "";
+    isInputHidden = false;
+    pendingScreenClear = false;
+    msgInput.classList.remove("mask-mode");
+}
+
+function resetTheme() {
+    const oldLink = document.getElementById("world-theme-css");
+    if (oldLink) oldLink.remove();
+    const root = document.documentElement.style;
+    while (customThemeProps.length > 0) {
+        root.removeProperty(customThemeProps.pop());
+    }
+    document.body.style.background = "";
+}
+
+async function applyWorldTheme(worldId) {
+    resetTheme();
+    const meta = findWorldMeta(worldId);
+    const title = (meta && meta.name) || worldId;
+    document.title = title;
+    document.getElementById("world-title").textContent = title;
+    document.getElementById("world-badge").textContent = worldId;
+
+    const base = worldId ? `/worlds/${encodeURIComponent(worldId)}/theme` : "/theme";
+    if (!worldId || (meta && meta.has_theme)) {
+        const link = document.createElement("link");
+        link.id = "world-theme-css";
+        link.rel = "stylesheet";
+        link.href = `${base}/theme.css`;
+        link.onerror = () => link.remove();
+        document.head.appendChild(link);
+    }
+    try {
+        const res = await fetch(`${base}/manifest.json`);
+        if (!res.ok) return;
+        const theme = await res.json();
+        if (theme.title) {
+            document.title = theme.title;
+            document.getElementById("world-title").textContent = theme.title;
+        }
+        if (theme.css_vars) {
+            const root = document.documentElement.style;
+            for (const [k, v] of Object.entries(theme.css_vars)) {
+                root.setProperty(k, v);
+                customThemeProps.push(k);
+            }
+        }
+    } catch (_) {}
+}
+
+function selectWorld(worldId) {
+    if (!worldId || !ws || ws.readyState !== WebSocket.OPEN) return;
+    document.getElementById("lobby-error").style.display = "none";
+    ws.send(JSON.stringify({ type: "select_world", world_id: worldId }));
+}
+
+function leaveWorld() {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    closeEditor();
+    toggleMobileSidebar(false);
+    ws.send(JSON.stringify({ type: "leave_world" }));
+}
+
+function togglePanel(id, btn) {
+    const panel = document.getElementById(id);
+    const active = panel.classList.contains("active");
+    document.querySelectorAll(".overlay-panel").forEach(p => p.classList.remove("active"));
+    document.querySelectorAll(".tool-btn").forEach(b => b.classList.remove("active"));
+    if (!active) {
+        panel.classList.add("active");
+        if (btn) btn.classList.add("active");
+    }
+}
+
+function parseOutput(t) {
+    let res = t;
+    let open = 0;
+    res = res.replace(/###([^#\n]+)###/g, "\x00H3\x00$1\x00/H3\x00");
+    res = res.replace(/##([^#\n]+)##/g, "\x00H2\x00$1\x00/H2\x00");
+    res = res.replace(/#([^#\n]+)#/g, "\x00H1\x00$1\x00/H1\x00");
+
+    const ansiMap = {
+        "0;30":"#555","0;31":"#ff5555","0;32":"#55ff55","0;33":"#ffff55",
+        "0;34":"#5555ff","0;35":"#ff55ff","0;36":"#55ffff","0;37":"#ffffff",
+        "30":"#555","31":"#ff5555","32":"#55ff55","33":"#ffff55",
+        "34":"#5555ff","35":"#ff55ff","36":"#55ffff","37":"#ffffff",
+        "1;30":"#888","1;31":"#ff7777","1;32":"#77ff77","1;33":"#ffff77",
+        "1;34":"#7777ff","1;35":"#ff77ff","1;36":"#77ffff","1;37":"#ffffff",
+        "40":"bg:#000","41":"bg:#500","42":"bg:#050","43":"bg:#550",
+        "44":"bg:#005","45":"bg:#505","46":"bg:#055","47":"bg:#555",
+        "1":"bold","4":"underline","5":"blink","7":"reverse","1;7":"bold-reverse"
+    };
+    res = res.replace(/\x1b\[([0-9;]+)m/g, (m, code) => {
+        if (code === "0" || code === "2;37;0") {
+            let s = ""; while (open > 0) { s += "</span>"; open--; } return s;
+        }
+        const v = ansiMap[code];
+        if (!v) return "";
+        open++;
+        if (v === "bold") return `<span style="font-weight:bold">`;
+        if (v === "underline") return `<span style="text-decoration:underline">`;
+        if (v === "blink") return `<span style="animation:blink 1s step-end infinite">`;
+        if (v === "reverse") return `<span style="filter:invert(1)">`;
+        if (v === "bold-reverse") return `<span style="font-weight:bold;filter:invert(1)">`;
+        if (v.startsWith("bg:")) return `<span style="background:${v.slice(3)}">`;
+        return `<span style="color:${v}">`;
+    });
+    while (open > 0) { res += "</span>"; open--; }
+
+    const tagMap = {
+        "$BLK$":"#555","$RED$":"#ff5555","$GRN$":"#55ff55","$YEL$":"#ffff55",
+        "$BLU$":"#5555ff","$MAG$":"#ff55ff","$CYN$":"#55ffff","$WHT$":"#ffffff",
+        "$HIK$":"#888","$HIR$":"#ff7777","$HIG$":"#77ff77","$HIY$":"#ffff77",
+        "$HIB$":"#7777ff","$HIM$":"#ff77ff","$HIC$":"#77ffff","$HIW$":"#ffffff",
+        "$U$":"underline","$REV$":"reverse","$HIREV$":"bold-reverse","$BLINK$":"blink","$BOLD$":"bold"
+    };
+    res = res.replace(/\$([A-Z0-9]+)\$/g, (m, name) => {
+        const key = "$" + name + "$";
+        if (key === "$NOR$") { let s = ""; while (open > 0) { s += "</span>"; open--; } return s; }
+        const v = tagMap[key];
+        if (!v) return m;
+        open++;
+        if (v === "bold") return `<span style="font-weight:bold">`;
+        if (v === "underline") return `<span style="text-decoration:underline">`;
+        if (v === "blink") return `<span style="animation:blink 1s step-end infinite">`;
+        if (v === "reverse") return `<span style="filter:invert(1)">`;
+        if (v === "bold-reverse") return `<span style="font-weight:bold;filter:invert(1)">`;
+        return `<span style="color:${v}">`;
+    });
+    while (open > 0) { res += "</span>"; open--; }
+
+    const braceMap = {
+        "RED":"#ff5555","GRN":"#55ff55","YEL":"#ffff55","CYN":"#55ffff","HIW":"#ffffff",
+        "r":"#ff5555","g":"#55ff55","b":"#5555ff","y":"#ffff55","c":"#55ffff","m":"#ff55ff","w":"#ffffff","gr":"#888"
+    };
+    res = res.replace(/\{([A-Za-z]+)\}/g, (m, tag) => {
+        if (tag === "NOR" || tag === "n") { let s = ""; while (open > 0) { s += "</span>"; open--; } return s; }
+        if (!braceMap[tag]) return m;
+        open++;
+        return `<span style="color:${braceMap[tag]}">`;
+    });
+    while (open > 0) { res += "</span>"; open--; }
+
+    res = res.replace(/^-{3,}\s*$/gm, "<hr style='border:none;border-top:1px solid #444;margin:6px 0'>");
+    res = res.replace(/^={3,}\s*$/gm, "<hr style='border:none;border-top:2px double #888;margin:6px 0'>");
+    res = res.replace(/~~([^\n~]+)~~/g, "<span style='text-decoration:line-through;opacity:0.7'>$1</span>");
+    res = res.replace(/\*{3}([^\n*]+)\*{3}/g, "<span style='font-weight:bold;font-style:italic;color:#ffe'>$1</span>");
+    res = res.replace(/\*{2}([^\n*]+)\*{2}/g, "<span style='font-weight:bold;color:#fff'>$1</span>");
+    res = res.replace(/\*([^\n*]+)\*/g, "<span style='font-style:italic;color:#cce'>$1</span>");
+    res = res.replace(/\x00H3\x00([^\x00]*)\x00\/H3\x00/g, "<span style='font-size:1.0em;font-weight:bold;color:#aaa'>$1</span>");
+    res = res.replace(/\x00H2\x00([^\x00]*)\x00\/H2\x00/g, "<span style='font-size:1.2em;font-weight:bold;color:#ddd'>$1</span>");
+    res = res.replace(/\x00H1\x00([^\x00]*)\x00\/H1\x00/g, "<span style='font-size:1.4em;font-weight:bold;color:#ff7'>$1</span>");
+    return res;
+}
+
+function flushScreenIfNeeded(area, content) {
+    if (screenMode && pendingScreenClear) {
+        content.innerHTML = "";
+        area.scrollTop = 0;
+        pendingScreenClear = false;
+    }
+}
+
+function appendRaw(html) {
+    const area = document.getElementById("look-area");
+    const content = document.getElementById("look-content");
+    flushScreenIfNeeded(area, content);
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    content.appendChild(div);
+    if (!screenMode) area.scrollTop = area.scrollHeight;
+}
+
+function appendLook(t) {
+    const area = document.getElementById("look-area");
+    const content = document.getElementById("look-content");
+    flushScreenIfNeeded(area, content);
+    let p = t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    p = parseOutput(p);
+    p = p.replace(/\[(.*?)\]/g, (m, p1) => {
+        const pts = p1.split("|");
+        const label = pts[0];
+        const cmd = pts.length > 1 ? pts[1] : pts[0];
+        return `<span class="cmd-link" onclick="sendCmd('${cmd.replace(/'/g, "\\'")}')">${label}</span>`;
+    });
+    const div = document.createElement("div");
+    div.innerHTML = p;
+    content.appendChild(div);
+    if (!screenMode) area.scrollTop = area.scrollHeight;
+}
+
+function handleUIData(ui) {
+    if (ui.ui === "room_view" && ui.data) {
+        const r = ui.data;
+        document.getElementById("vm-room-name").innerText = r.short || "未知地點";
+        const exEl = document.getElementById("vm-room-exits");
+        exEl.innerHTML = "";
+        if (r.exits) {
+            for (const dir of Object.keys(r.exits)) {
+                const exInfo = r.exits[dir];
+                const btn = document.createElement("button");
+                btn.className = "pill-btn";
+                btn.innerText = "➜ " + dir + (exInfo && exInfo.short ? (" (" + exInfo.short + ")") : "");
+                btn.onclick = () => { toggleMobileSidebar(false); sendCmd("go " + dir); };
+                exEl.appendChild(btn);
+            }
+        }
+        const entEl = document.getElementById("vm-room-entities");
+        entEl.innerHTML = "";
+        (r.npcs || []).forEach(n => {
+            const btn = document.createElement("button");
+            btn.className = "pill-btn";
+            btn.innerText = "💬 " + (n.short || n.id);
+            btn.onclick = () => { toggleMobileSidebar(false); sendCmd("talk " + n.id); };
+            entEl.appendChild(btn);
+        });
+        (r.items || []).forEach(it => {
+            const btn = document.createElement("button");
+            btn.className = "pill-btn";
+            btn.innerText = "📦 " + (it.short || it.id);
+            btn.onclick = () => { toggleMobileSidebar(false); sendCmd("look " + it.id); };
+            entEl.appendChild(btn);
+        });
+        (r.inspectables || []).forEach(key => {
+            const btn = document.createElement("button");
+            btn.className = "pill-btn";
+            btn.style.borderColor = "var(--border-color)";
+            btn.innerText = "🔍 " + key;
+            btn.onclick = () => { toggleMobileSidebar(false); sendCmd("look " + key); };
+            entEl.appendChild(btn);
+        });
+        (r.actions || []).forEach(act => {
+            const btn = document.createElement("button");
+            btn.className = "pill-btn";
+            const target = (act.targets && act.targets.length > 0) ? (" " + act.targets[0]) : "";
+            btn.innerText = "⚡ " + (act.label || act.verb);
+            btn.onclick = () => { toggleMobileSidebar(false); sendCmd(act.verb + target); };
+            entEl.appendChild(btn);
+        });
+    } else if ((ui.ui === "char_view" || ui.ui === "score") && ui.data) {
+        const d = ui.data;
+        const hpPct = d.max_hp > 0 ? Math.min(100, Math.round(d.hp / d.max_hp * 100)) : 0;
+        const mpPct = d.max_mp > 0 ? Math.min(100, Math.round(d.mp / d.max_mp * 100)) : 0;
+        const spPct = d.max_sp > 0 ? Math.min(100, Math.round(d.sp / d.max_sp * 100)) : 0;
+        const hpLabel = d.label_hp || getWorldI18nLabel("label_hp", "氣血");
+        const mpLabel = d.label_mp || getWorldI18nLabel("label_mp", "神識");
+        const spLabel = d.label_sp || getWorldI18nLabel("label_sp", "精力");
+        const labels = d.stat_labels || {};
+        const statKeys = ["str", "con", "int", "spi", "dex", "per"];
+        const statsHtml = statKeys.map(k =>
+            `<div class="stat-row"><span>${labels[k] || k.toUpperCase()}</span><span>${d[k] ?? 10}</span></div>`
+        ).join("");
+        const moneyHtml = typeof d.money === "string" ? parseOutput(d.money) : (d.money ?? 0);
+        document.getElementById("vm-char-info").innerHTML = `
+            <div class="stat-row"><b>${d.name || d.id || "角色"}</b><span>${d.realm || ("Lv." + (d.level || 1))}</span></div>
+            <div class="stat-row"><span>${hpLabel}</span><span>${d.hp}/${d.max_hp}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${hpPct}%;background:#e53935;"></div></div>
+            <div class="stat-row"><span>${mpLabel}</span><span>${d.mp}/${d.max_mp}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${mpPct}%;background:#1e88e5;"></div></div>
+            <div class="stat-row"><span>${spLabel}</span><span>${d.sp ?? 0}/${d.max_sp ?? 0}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${spPct}%;background:#43a047;"></div></div>
+            <div class="stat-row"><span>攻/防</span><span>${d.atk ?? 0} / ${d.def ?? 0}</span></div>
+            <div class="stat-row"><span>財富</span><span style="color:#ffd54f">${moneyHtml}</span></div>
+            <div style="margin-top:6px;border-top:1px solid var(--border-color);padding-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;">${statsHtml}</div>
+        `;
+    } else if (ui.ui === "quest_list" && ui.data) {
+        const list = ui.data.quests || [];
+        const el = document.getElementById("vm-quest-list");
+        if (list.length === 0) { el.innerText = "尚無進行中任務"; return; }
+        el.innerHTML = "";
+        list.forEach(q => {
+            const box = document.createElement("div");
+            box.style.marginBottom = "8px";
+            box.innerHTML = `<div class="stat-row"><span><b>${q.name}</b></span><span style="color:var(--accent)">${q.status}</span></div>` +
+                (q.stage_desc ? `<div style="font-size:12px;color:var(--text-muted);margin:2px 0;">${q.stage_desc}</div>` : "");
+            (q.choices || []).forEach(c => {
+                const btn = document.createElement("button");
+                btn.className = "pill-btn";
+                btn.innerText = c.label || c.id;
+                btn.onclick = () => { toggleMobileSidebar(false); sendCmd(`quest choose ${q.id} ${c.id}`); };
+                box.appendChild(btn);
+            });
+            el.appendChild(box);
+        });
+    } else if ((ui.ui === "cmd_list" || ui.ui === "commands") && ui.data) {
+        const area = document.getElementById("cmds-area");
+        area.innerHTML = "";
+        for (const cat of Object.keys(ui.data)) {
+            const h = document.createElement("div");
+            h.style.cssText = "color:var(--accent);font-weight:bold;margin:8px 0 4px;";
+            h.innerText = cat;
+            area.appendChild(h);
+            ui.data[cat].forEach(c => {
+                const b = document.createElement("button");
+                b.className = "pill-btn";
+                b.innerText = c;
+                b.onclick = () => { msgInput.value = c + " "; togglePanel("panel-cmds"); msgInput.focus(); };
+                area.appendChild(b);
+            });
+        }
+    } else if (ui.ui === "socials" && ui.data) {
+        const area = document.getElementById("socials-area");
+        area.innerHTML = "";
+        for (const k of Object.keys(ui.data)) {
+            const b = document.createElement("button");
+            b.className = "pill-btn";
+            b.innerText = (ui.data[k].icon || "") + " " + k;
+            b.onclick = () => { togglePanel("panel-socials"); sendCmd(k); };
+            area.appendChild(b);
+        }
+    } else if (ui.ui === "minimap" && ui.data) {
+        renderMiniMap(ui.data);
+    } else if (ui.ui === "nature" && ui.data) {
+        document.body.style.background = ui.data.is_day
+            ? "linear-gradient(to bottom, #1a2a6c, #243b55)"
+            : "";
+    } else if (ui.ui === "ls") {
+        renderExplorer(ui.path, ui.data);
+    }
+}
+
+function renderMiniMap(d) {
+    const m = document.getElementById("minimap-container");
+    if (!d.grid) return;
+    let html = "";
+    const exits = new Set(d.exits || []);
+    for (let y = 0; y < d.grid.length; y++) {
+        for (let x = 0; x < d.grid[y].length; x++) {
+            const cell = d.grid[y][x];
+            let content = "", classes = "map-cell map-" + cell, onClick = "";
+            if (cell === "player") { content = "👤"; classes += " map-center"; }
+            const dx = x - 2, dy = y - 2;
+            const dir = (dx === 0 && dy === -1) ? "north" : (dx === 0 && dy === 1) ? "south" : (dx === -1 && dy === 0) ? "west" : (dx === 1 && dy === 0) ? "east" : "";
+            if (dir && exits.has(dir) && cell !== "void") {
+                classes += " map-exit";
+                onClick = `onclick="sendCmd('go ${dir}')"`;
+                content = { north: "⬆️", south: "⬇️", west: "⬅️", east: "➡️" }[dir];
+            }
+            html += `<div class="${classes}" ${onClick}>${content}</div>`;
+        }
+    }
+    m.innerHTML = html;
+    m.style.display = "grid";
+}
+
+function sendCmd(cmd) {
+    if (!cmd || !ws || ws.readyState !== WebSocket.OPEN) return;
+    if (historyCmds.length === 0 || historyCmds[historyCmds.length - 1] !== cmd) {
+        historyCmds.push(cmd);
+    }
+    histIdx = historyCmds.length;
+    document.getElementById("history-box").style.display = "none";
+    if (screenMode) {
+        pendingScreenClear = true;
+    } else {
+        const echo = isInputHidden ? "******" : cmd;
+        appendLook(">> " + echo);
+    }
+    ws.send(JSON.stringify({ type: "cmd", payload: cmd }));
+}
+
+function sendMsg() {
+    const v = msgInput.value;
+    if (!v) return;
+    sendCmd(v);
+    msgInput.value = "";
+    isInputHidden = false;
+    msgInput.classList.remove("mask-mode");
+    msgInput.focus();
+}
+
+function connect() {
+    const params = new URLSearchParams(location.search);
+    const reqWorld = params.get("world") || "";
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const wsUrl = proto + "//" + location.host + "/ws" + (reqWorld ? `?world=${encodeURIComponent(reqWorld)}` : "");
+
+    ws = new WebSocket(wsUrl);
+    ws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        switch (msg.type) {
+            case "welcome":
+            case "peer-joined":
+            case "peer-left":
+                return;
+
+            case "lobby": {
+                let list = null;
+                try { list = JSON.parse(msg.payload || "[]"); } catch (_) {}
+                if (!currentWorldId) showLobby(list);
+                else if (Array.isArray(list)) { worldsCatalog = list; renderLobby(list); }
+                return;
+            }
+
+            case "world_selected":
+                currentWorldId = msg.world_id || "";
+                clearWorldView();
+                hideLobby();
+                document.getElementById("btn-switch-world").style.display = "inline-block";
+                applyWorldTheme(currentWorldId);
+                msgInput.focus();
+                return;
+
+            case "world_left":
+                currentWorldId = "";
+                resetTheme();
+                clearWorldView();
+                showLobby(null);
+                return;
+
+            case "world_error":
+                if (!currentWorldId) {
+                    showLobby(null);
+                    showLobbyError(msg.payload || `無法進入世界 ${msg.world_id || ""}`);
+                } else {
+                    appendLook(`❌ ${msg.payload || "世界錯誤"}`);
+                }
+                return;
+
+            case "compile_error":
+                handleCompileError(msg.payload || "");
+                return;
+
+            case "compile_success":
+                handleCompileSuccess(msg.payload || "");
+                return;
+
+            case "edit_file":
+                try { openEditor(JSON.parse(msg.payload || "{}")); } catch (_) {}
+                return;
+
+            case "mud_html":
+                hideLobby();
+                appendRaw(msg.payload || "");
+                return;
+
+            case "mud_text":
+            case "chat": {
+                hideLobby();
+                const rawText = msg.type === "chat" ? `${msg.username || "P2P"}: ${msg.payload || ""}` : (msg.payload || "");
+                const p = rawText.trim();
+                if (p === "__INPUT_HIDDEN__") {
+                    isInputHidden = true;
+                    msgInput.classList.add("mask-mode");
+                    return;
+                }
+                if (p.startsWith("{") && p.endsWith("}")) {
+                    try { handleUIData(JSON.parse(p)); return; } catch (_) {}
+                    p.replace(/\}\s*\{/g, "}\n{").split("\n").forEach(line => {
+                        try { handleUIData(JSON.parse(line.trim())); } catch (_) {}
+                    });
+                    return;
+                }
+                appendLook(rawText);
+                return;
+            }
+        }
+    };
+    ws.onclose = () => {
+        currentWorldId = "";
+        setTimeout(connect, 2000);
+    };
+}
+
+// --- Web IDE / Monaco ---
+let monacoEditor = null;
+let currentEditPath = "";
+let pendingEditorData = null;
+let currentExplorerPath = "/";
+
+if (typeof require !== "undefined") {
+    require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.44.0/min/vs" } });
+    require(["vs/editor/editor.main"], function () {
+        monaco.languages.register({ id: "lpc" });
+        monaco.languages.setMonarchTokensProvider("lpc", {
+            keywords: ["inherit","mixed","object","string","int","float","mapping","array","void","private","protected","public","nomask","varargs","virtual","static","status","if","else","for","while","foreach","switch","case","default","break","continue","return"],
+            tokenizer: {
+                root: [
+                    [/[a-zA-Z_]\w*/, { cases: { "@keywords": "keyword", "@default": "identifier" } }],
+                    [/\/\/.*$/, "comment"],
+                    [/\/\*/, "comment", "@comment"],
+                    [/"([^"\\]|\\.)*$/, "string.invalid"],
+                    [/"/, "string", "@string"],
+                    [/[{}()\[\]]/, "@brackets"],
+                    [/[0-9]+/, "number"]
+                ],
+                comment: [[/[^\/*]+/, "comment"], [/\*\//, "comment", "@pop"], [/[\/*]/, "comment"]],
+                string: [[/[^\\"]+/, "string"], [/\\./, "string.escape"], [/"/, "string", "@pop"]]
+            }
+        });
+        monacoEditor = monaco.editor.create(document.getElementById("editor-container"), {
+            value: "", language: "lpc", theme: "vs-dark", automaticLayout: true, fontSize: 15, wordWrap: "on"
+        });
+        monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, saveEditorFile);
+        if (pendingEditorData) {
+            openEditor(pendingEditorData);
+            pendingEditorData = null;
+        }
+    }, function () {});
+}
+
+function handleCompileError(msg) {
+    const status = document.getElementById("editor-status");
+    status.style.color = "#ff5252";
+    status.innerText = "❌ Compilation Error: " + msg;
+}
+
+function handleCompileSuccess(path) {
+    const status = document.getElementById("editor-status");
+    status.style.color = "#4CAF50";
+    status.innerText = "✅ Saved & Compiled: " + path;
+}
+
+function openEditor(data) {
+    currentEditPath = data.path || "";
+    document.getElementById("editor-title").innerText = "📝 Editing: " + currentEditPath;
+    if (monacoEditor) {
+        const ext = currentEditPath.split(".").pop();
+        monaco.editor.setModelLanguage(monacoEditor.getModel(), (ext === "c" || ext === "h") ? "lpc" : "plaintext");
+        monacoEditor.setValue(data.content || "");
+        document.getElementById("editor-status").innerText = "";
+    } else {
+        pendingEditorData = data;
+    }
+    document.querySelectorAll(".overlay-panel").forEach(p => p.classList.remove("active"));
+    document.getElementById("panel-editor").classList.add("active");
+}
+
+function saveEditorFile() {
+    if (!currentEditPath || !monacoEditor || !ws) return;
+    ws.send(JSON.stringify({
+        type: "save_file",
+        payload: JSON.stringify({ path: currentEditPath, content: monacoEditor.getValue() })
+    }));
+    document.getElementById("editor-status").innerText = "Saving...";
+}
+
+function closeEditor() {
+    if (currentEditPath && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "close_file", payload: currentEditPath }));
+    }
+    currentEditPath = "";
+    document.getElementById("panel-editor").classList.remove("active");
+}
+
+function refreshExplorer() { sendCmd("ls_json " + currentExplorerPath); }
+function goParentDir() {
+    if (currentExplorerPath === "/") return;
+    const parts = currentExplorerPath.split("/").filter(Boolean);
+    parts.pop();
+    currentExplorerPath = "/" + parts.join("/") + (parts.length ? "/" : "");
+    refreshExplorer();
+}
+function renderExplorer(path, data) {
+    currentExplorerPath = path || "/";
+    document.getElementById("explorer-path").innerText = currentExplorerPath;
+    const tree = document.getElementById("explorer-tree");
+    tree.innerHTML = "";
+    (data || []).forEach(item => {
+        const name = item[0];
+        const isDir = name.endsWith("/");
+        const div = document.createElement("div");
+        div.className = "tree-item " + (isDir ? "tree-folder" : "tree-file");
+        div.innerText = (isDir ? "📁 " : "📄 ") + name;
+        div.onclick = () => {
+            if (isDir) { currentExplorerPath = currentExplorerPath + name; refreshExplorer(); }
+            else if (ws) { ws.send(JSON.stringify({ type: "request_edit", payload: currentExplorerPath + name })); }
+        };
+        tree.appendChild(div);
+    });
+}
+
+msgInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") sendMsg();
+    else if (e.key === "ArrowUp" && histIdx > 0) { histIdx--; msgInput.value = historyCmds[histIdx]; }
+    else if (e.key === "ArrowDown") {
+        if (histIdx < historyCmds.length - 1) { histIdx++; msgInput.value = historyCmds[histIdx]; }
+        else { histIdx = historyCmds.length; msgInput.value = ""; }
+    }
+});
+
+syncViewModeUI();
+fetchWorlds().then(list => {
+    if (!list) applyWorldTheme("");
+});
+connect();
+</script>
+</body>
+</html>

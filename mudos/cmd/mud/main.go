@@ -23,7 +23,7 @@ func main() {
 	dataDir := flag.String("data", "data", "root writable data directory (per-world data stored under <data>/<world_id>)")
 	logDir := flag.String("log", "", "root writable log directory (defaults to <data>/<world_id>/log)")
 	master := flag.String("master", "master.c", "master object path inside each world")
-	staticDir := flag.String("static", "", "unified static web directory (defaults to <common>/web/static)")
+	staticDir := flag.String("static", "web", "unified static web directory (defaults to web, fallback web/static)")
 	flag.Parse()
 
 	log.Printf("🌐 正在啟動 MudScript Multi-World Gateway (worlds=%s, common=%s, data=%s)...", *worldsDir, *commonDir, *dataDir)
@@ -47,7 +47,14 @@ func main() {
 	setupGatewayP2P(reg, hub, *hubURL)
 
 	resolvedStatic := *staticDir
-	if resolvedStatic == "" && *commonDir != "" {
+	if resolvedStatic == "" {
+		for _, candidate := range []string{"web", "web/static", filepath.Join(*commonDir, "web", "static")} {
+			if info, statErr := os.Stat(candidate); statErr == nil && info.IsDir() {
+				resolvedStatic = candidate
+				break
+			}
+		}
+	} else if _, statErr := os.Stat(resolvedStatic); os.IsNotExist(statErr) && *commonDir != "" {
 		resolvedStatic = filepath.Join(*commonDir, "web", "static")
 	}
 

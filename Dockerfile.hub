@@ -32,8 +32,9 @@ WORKDIR /app
 
 RUN apk add --no-cache ca-certificates
 
-# Binary
+# Binary 與統一 Web 前端
 COPY --from=builder /app/bin/mudscript /app/bin/mudscript
+COPY --from=builder /app/web /app/web
 
 # 世界內容：fsmud world + common 共用層（唯讀）
 COPY --from=builder /app/mudlib/worlds/fsmud    /app/mudlib/worlds/fsmud
@@ -41,12 +42,12 @@ COPY --from=builder /app/mudlib/common          /app/mudlib/common
 
 ARG MUD_COMMIT=dev
 
-# 注入 commit hash 到 Web UI（若 fsmud 有 index.html）
-RUN if [ -f /app/mudlib/worlds/fsmud/web/static/index.html ]; then \
+# 注入 commit hash 到 Web UI
+RUN if [ -f /app/web/index.html ]; then \
       sed -i \
-        -e "s|<title>Fantasy Space MUD[^<]*</title>|<title>Fantasy Space MUD Hub (${MUD_COMMIT})</title>|" \
+        -e "s|<title>MudScript Multi-World Platform</title>|<title>Fantasy Space MUD Hub (${MUD_COMMIT})</title>|" \
         -e "s|\(<span id=\"build-version\"[^>]*>\)[^<]*</span>|\1${MUD_COMMIT}</span>|" \
-        /app/mudlib/worlds/fsmud/web/static/index.html; \
+        /app/web/index.html; \
     fi
 
 # 建立與 mudlib 同層的 data 目錄（PVC 會覆蓋，只需確保路徑存在）

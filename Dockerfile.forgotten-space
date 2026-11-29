@@ -24,19 +24,20 @@ WORKDIR /app
 # 安裝運行時必要的套件
 RUN apk add --no-cache libc6-compat ca-certificates
 
-# 複製執行檔、唯讀 mudlib（與 data/ 平行分離）
+# 複製執行檔、統一 Web 前端與唯讀 mudlib（與 data/ 平行分離）
 COPY --from=builder /app/bin/mudscript /app/bin/mudscript
+COPY --from=builder /app/web /app/web
 COPY --from=builder /app/mudlib/worlds/forgotten-space /app/mudlib/worlds/forgotten-space
 COPY --from=builder /app/mudlib/common /app/mudlib/common
 
 ARG MUD_COMMIT=dev
 
 # 注入目前 commit hash 到 web UI，建立 /app/data/forgotten-space，並滿足 k8s securityContext (runAsUser: 10001 / readOnlyRootFilesystem: true)
-RUN if [ -f /app/mudlib/worlds/forgotten-space/web/static/index.html ]; then \
+RUN if [ -f /app/web/index.html ]; then \
       sed -i \
-        -e "s|<title>Fantasy Space MUD[^<]*</title>|<title>Fantasy Space MUD (${MUD_COMMIT})</title>|" \
+        -e "s|<title>MudScript Multi-World Platform</title>|<title>Fantasy Space MUD (${MUD_COMMIT})</title>|" \
         -e "s|\(<span id=\"build-version\"[^>]*>\)[^<]*</span>|\1${MUD_COMMIT}</span>|" \
-        /app/mudlib/worlds/forgotten-space/web/static/index.html; \
+        /app/web/index.html; \
     fi && \
     mkdir -p /app/data/forgotten-space && \
     chown -R 10001:10001 /app && chmod -R a+rX /app && chmod +x /app/bin/mudscript

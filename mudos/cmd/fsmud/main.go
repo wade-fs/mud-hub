@@ -176,6 +176,11 @@ func setupStaticServer(mudlib, common string) {
 			staticLayers = append(staticLayers, commonStatic)
 		}
 	}
+	for _, rootWeb := range []string{"web", filepath.Join("web", "static")} {
+		if info, err := os.Stat(rootWeb); err == nil && info.IsDir() {
+			staticLayers = append(staticLayers, rootWeb)
+		}
+	}
 
 	var fallbackHandler http.Handler
 	if len(staticLayers) == 0 {
