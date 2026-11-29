@@ -82,7 +82,7 @@ One account for all worlds on a server, with a separate character in each. It is
 
 ### 🌌 Federation
 
-Servers can exchange signed messages through a hub. It is **off by default**; see [docs/federation.md](docs/federation.md) (Traditional Chinese) for setup, the security model and limits.
+Servers can exchange signed messages through a hub. Receive block/allow lists and a hub allowlist are optional, and `fsnodes` lists remote servers. It is **off by default**; see [docs/federation.md](docs/federation.md) (Traditional Chinese) for setup, the security model and limits.
 
 - **Cross-server chat**: `fs <message>`. Without federation it only reaches the worlds on this server.
 - Cross-server travel (`fsgoto`) and related features were removed with the unauthenticated legacy channel and no longer work.
