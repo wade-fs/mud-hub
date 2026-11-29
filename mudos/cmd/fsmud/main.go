@@ -17,7 +17,6 @@ import (
 	"mudos/driver"
 	"mudos/internal/p2p"
 	"mudos/internal/signaling"
-	"mudos/object"
 )
 
 func main() {
@@ -80,9 +79,11 @@ func main() {
 	go hub.Run()
 
 	// 同步玩家名稱至信令中心
-	d.OnUsernameUpdate = func(sid, newName string) {
-		hub.UpdateClientUsername(sid, newName)
-	}
+	d.Exec(func() {
+		d.OnUsernameUpdate = func(sid, newName string) {
+			hub.UpdateClientUsername(sid, newName)
+		}
+	})
 
 	// 5. P2P 整合核心
 	setupP2P(d, hub, *hubURL)
@@ -104,23 +105,6 @@ func main() {
 }
 
 func setupP2P(d *driver.Driver, hub *signaling.Hub, hubURL string) {
-	// A. 連結 P2P -> MUD (接收訊息)
-	d.OnP2PMessage = func(sender, content string) {
-		log.Printf("🌌 [P2P] 收到來自 %s 的訊息: %s", sender, content)
-		interstellar, err := d.LoadObject("/secure/interstellar_d.c")
-		if err == nil && interstellar != nil {
-			msgType := "chat"
-			if strings.HasPrefix(sender, "SYSTEM") {
-				msgType = "system"
-			}
-			d.CallFunction(interstellar, "receive_p2p_message", []object.Object{
-				&object.String{Value: sender},
-				&object.String{Value: content},
-				&object.String{Value: msgType},
-			})
-		}
-	}
-
 	// B. 連結 MUD -> P2P (發送訊息)
 	isRemoteHub := hubURL != "" && hubURL != "none"
 
@@ -131,15 +115,24 @@ func setupP2P(d *driver.Driver, hub *signaling.Hub, hubURL string) {
 
 	if isRemoteHub {
 		node := p2p.NewNode(d, hubURL)
-		d.P2PSendChat = func(sender, content string) {
-			node.SendChat(sender, content)
+		// A. 連結 P2P -> MUD (接收訊息)
+		node.OnInboundChat = func(sender, content string) {
+			log.Printf("🌌 [P2P] 收到來自 %s 的訊息: %s", sender, content)
+			hub.DeliverRemoteChat(sender, content)
 		}
+		d.Exec(func() {
+			d.P2PSendChat = func(sender, content string) {
+				node.SendChat(sender, content)
+			}
+		})
 		node.Start()
 		log.Println("🚀 P2P 節點已啟動，連接至:", hubURL)
 	} else {
-		d.P2PSendChat = func(sender, content string) {
-			hub.BroadcastChat(sender, content)
-		}
+		d.Exec(func() {
+			d.P2PSendChat = func(sender, content string) {
+				hub.BroadcastChat(sender, content)
+			}
+		})
 	}
 }
 

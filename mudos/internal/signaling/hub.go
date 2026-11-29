@@ -9,6 +9,9 @@ import (
 	"mudos/internal/gateway"
 )
 
+// localSender 標記伺服器端產生的訊息。客戶端訊息的 From 一律被覆寫為其 ID，無法偽造。
+const localSender = "local"
+
 type usernameUpdate struct {
 	sid     string
 	newName string
@@ -26,6 +29,9 @@ type Hub struct {
 	forward         chan Message
 	disconnects     chan disconnectEvent
 	usernameUpdates chan usernameUpdate
+	remote          chan Message // 遠端節點送入的訊息（瀏覽器無法寫入此 channel）
+	ended           chan sessionEnded
+	workers         map[string]*worldWorker // 僅限 Run() 的 goroutine 存取
 
 	registry     gateway.WorldRegistry
 	defaultWorld gateway.WorldRuntime
@@ -44,6 +50,9 @@ func NewHub(d *driver.Driver) *Hub {
 		forward:         make(chan Message, 1024),
 		disconnects:     make(chan disconnectEvent, 256),
 		usernameUpdates: make(chan usernameUpdate, 256),
+		remote:          make(chan Message, 256),
+		ended:           make(chan sessionEnded, 256),
+		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 		defaultWorld:    rt,
 	}
@@ -60,6 +69,9 @@ func NewGatewayHub(reg *gateway.Registry) *Hub {
 		forward:         make(chan Message, 1024),
 		disconnects:     make(chan disconnectEvent, 256),
 		usernameUpdates: make(chan usernameUpdate, 256),
+		remote:          make(chan Message, 256),
+		ended:           make(chan sessionEnded, 256),
+		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 	}
 	for _, rt := range reg.Runtimes() {
@@ -91,104 +103,151 @@ func (h *Hub) sendToClient(client *Client, msg Message) {
 	if client == nil {
 		return
 	}
-	defer func() { recover() }()
-	select {
-	case client.Send <- msg:
-	default:
+	client.trySend(msg)
+}
+
+func (h *Hub) makeOutputCallback(client *Client, session *worldSession) func(string) {
+	return func(mudText string) {
+		msg := Message{Type: "mud_text", WorldID: session.worldID, Payload: mudText}
+		if strings.HasPrefix(mudText, "__JSON_MSG__") {
+			var customMsg Message
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(mudText, "__JSON_MSG__")), &customMsg); err == nil {
+				msg = customMsg
+			}
+		} else if strings.HasPrefix(mudText, "__RAW__") {
+			msg.Type = "mud_html"
+			msg.Payload = strings.TrimPrefix(mudText, "__RAW__")
+		}
+		session.ifOpen(func() { h.sendToClient(client, msg) })
 	}
 }
 
-func (h *Hub) makeOutputCallback(client *Client, worldID string) func(string) {
-	return func(mudText string) {
-		if strings.HasPrefix(mudText, "__JSON_MSG__") {
-			rawJSON := strings.TrimPrefix(mudText, "__JSON_MSG__")
-			var customMsg Message
-			if err := json.Unmarshal([]byte(rawJSON), &customMsg); err == nil {
-				h.sendToClient(client, customMsg)
-				return
-			}
-		}
-
-		msgType := "mud_text"
-		payload := mudText
-		if strings.HasPrefix(mudText, "__RAW__") {
-			msgType = "mud_html"
-			payload = strings.TrimPrefix(mudText, "__RAW__")
-		}
-		h.sendToClient(client, Message{
-			Type:    msgType,
-			WorldID: worldID,
-			Payload: payload,
-		})
+func (h *Hub) worker(worldID string) *worldWorker {
+	w, ok := h.workers[worldID]
+	if !ok {
+		w = newWorldWorker(worldID)
+		h.workers[worldID] = w
 	}
+	return w
 }
 
 func (h *Hub) attachWorld(client *Client, rt gateway.WorldRuntime) {
 	if client == nil || rt == nil {
 		return
 	}
-	if client.Runtime != nil {
+	if client.session != nil {
 		h.detachWorld(client, true)
 	}
 
-	worldID := rt.WorldID()
-	pConn, err := rt.AttachSession(
-		client.ID,
-		client.Username,
-		client.Language,
-		h.makeOutputCallback(client, worldID),
-		func() {
-			h.sendToClient(client, Message{
-				Type:    "world_selected",
-				From:    "system",
-				To:      client.ID,
-				WorldID: worldID,
-			})
-		},
-	)
-	if err != nil {
-		log.Printf("⚠️ 世界 %s 拒絕了 %s 的連線: %v", worldID, client.Username, err)
-		client.Runtime = nil
-		client.WorldID = ""
-		client.MudConn = nil
-		h.sendToClient(client, Message{
-			Type:    "world_error",
-			From:    "system",
-			To:      client.ID,
-			WorldID: worldID,
-			Payload: err.Error(),
-		})
-		return
-	}
+	session := &worldSession{rt: rt, worldID: rt.WorldID()}
+	client.session = session
+	client.WorldID = session.worldID
 
-	client.Runtime = rt
-	client.WorldID = worldID
-	client.MudConn = pConn
+	// 於 Hub goroutine 複製欄位，worker 不得讀取可變的 Client 狀態
+	sid, username, lang := client.ID, client.Username, client.Language
+	onOutput := h.makeOutputCallback(client, session)
+
+	h.worker(session.worldID).post(func() {
+		if session.closed.Load() {
+			return
+		}
+		pConn, err := rt.AttachSession(sid, username, lang, onOutput, func() {
+			session.ifOpen(func() {
+				h.sendToClient(client, Message{
+					Type:    "world_selected",
+					From:    "system",
+					To:      sid,
+					WorldID: session.worldID,
+				})
+			})
+		})
+		if err != nil {
+			log.Printf("⚠️ 世界 %s 拒絕了 %s 的連線: %v", session.worldID, username, err)
+			h.ended <- sessionEnded{sid: sid, session: session, err: err}
+			return
+		}
+		session.pConn = pConn
+	})
 }
 
 func (h *Hub) detachWorld(client *Client, notify bool) {
 	if client == nil {
 		return
 	}
-	oldWorldID := client.WorldID
-	rt := client.Runtime
-	pConn := client.MudConn
-
-	client.Runtime = nil
+	session := client.session
+	client.session = nil
 	client.WorldID = ""
-	client.MudConn = nil
-
-	if rt != nil && pConn != nil {
-		rt.DetachSession(pConn)
+	if session == nil {
+		return
 	}
-	if notify && oldWorldID != "" {
+
+	session.close()
+	h.worker(session.worldID).post(func() {
+		if session.pConn != nil {
+			session.rt.DetachSession(session.pConn)
+			session.pConn = nil
+		}
+	})
+	if notify {
 		h.sendToClient(client, Message{
 			Type:    "world_left",
 			From:    "system",
 			To:      client.ID,
-			WorldID: oldWorldID,
+			WorldID: session.worldID,
 		})
 	}
+}
+
+// withSession 將玩家操作排入其所在世界的 worker
+func (h *Hub) withSession(client *Client, fn func(rt gateway.WorldRuntime, pConn *driver.PlayerConnection)) {
+	session := client.session
+	if session == nil {
+		return
+	}
+	if !h.worker(session.worldID).tryPost(func() {
+		if session.pConn != nil {
+			fn(session.rt, session.pConn)
+		}
+	}) {
+		h.sendToClient(client, Message{
+			Type:    "mud_text",
+			From:    "system",
+			To:      client.ID,
+			WorldID: session.worldID,
+			Payload: "⚠️ 世界忙碌中，指令未執行。\r\n",
+		})
+	}
+}
+
+func (h *Hub) saveFile(client *Client, payload string) {
+	session := client.session
+	if session == nil {
+		return
+	}
+	sid := client.ID
+	h.withSession(client, func(rt gateway.WorldRuntime, pConn *driver.PlayerConnection) {
+		var saveReq struct {
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		}
+		if err := json.Unmarshal([]byte(payload), &saveReq); err != nil {
+			if drv := rt.Driver(); drv != nil {
+				drv.Exec(func() {
+					if pConn.Object != nil {
+						drv.TellObject(pConn.Object, "❌ 存檔失敗：無效的 JSON 格式\n")
+					}
+				})
+			}
+			return
+		}
+		okCompile, resolvedPath, errMsg := rt.SaveWebFile(pConn, saveReq.Path, saveReq.Content)
+		reply := Message{Type: "compile_error", From: "system", To: sid, WorldID: session.worldID, Payload: errMsg}
+		if okCompile {
+			reply.Type = "compile_success"
+			reply.Payload = resolvedPath
+		}
+		session.ifOpen(func() { h.sendToClient(client, reply) })
+	})
 }
 
 func (h *Hub) sendLobbyState(client *Client) {
@@ -231,20 +290,48 @@ func (h *Hub) Run() {
 			}
 
 		case disc := <-h.disconnects:
-			if client, ok := h.clients[disc.sid]; ok && client.Runtime != nil && client.WorldID == disc.worldID {
-				client.Runtime = nil
-				client.WorldID = ""
-				client.MudConn = nil
-				if h.defaultWorld == nil {
-					h.sendToClient(client, Message{
-						Type:    "world_left",
-						From:    "system",
-						To:      client.ID,
-						WorldID: disc.worldID,
-					})
-					h.sendLobbyState(client)
-				}
+			client, ok := h.clients[disc.sid]
+			if !ok || client.session == nil || client.session.worldID != disc.worldID {
+				continue
 			}
+			// 通知可能屬於同一客戶端的舊 session，需由 worker 確認目前連線確實已中斷
+			sid, session := disc.sid, client.session
+			h.worker(session.worldID).post(func() {
+				if session.pConn != nil && !session.pConn.IsActive() {
+					session.pConn.Shutdown()
+					session.pConn = nil
+					h.ended <- sessionEnded{sid: sid, session: session}
+				}
+			})
+
+		case ev := <-h.ended:
+			client, ok := h.clients[ev.sid]
+			if !ok || client.session != ev.session {
+				continue
+			}
+			client.session = nil
+			client.WorldID = ""
+			ev.session.close()
+			if ev.err != nil {
+				h.sendToClient(client, Message{
+					Type:    "world_error",
+					From:    "system",
+					To:      client.ID,
+					WorldID: ev.session.worldID,
+					Payload: ev.err.Error(),
+				})
+			} else if h.defaultWorld == nil {
+				h.sendToClient(client, Message{
+					Type:    "world_left",
+					From:    "system",
+					To:      client.ID,
+					WorldID: ev.session.worldID,
+				})
+				h.sendLobbyState(client)
+			}
+
+		case msg := <-h.remote:
+			h.deliverChatToWorlds(msg.Username, msg.Payload)
 
 		case client := <-h.register:
 			h.clients[client.ID] = client
@@ -296,14 +383,18 @@ func (h *Hub) Run() {
 			}
 
 			if client.IsP2P {
-				h.BroadcastChat("SYSTEM", "一個新的 MUD 伺服器節點已加入星際網路。")
+				// Run() 不可阻塞寫入自己讀取的 channel；佇列已滿時放棄這則通知
+				select {
+				case h.forward <- Message{Type: "chat", From: localSender, Username: "SYSTEM", Payload: "一個新的 MUD 伺服器節點已加入星際網路。"}:
+				default:
+				}
 			}
 
 		case client := <-h.unregister:
 			if _, ok := h.clients[client.ID]; ok {
 				delete(h.clients, client.ID)
 				h.detachWorld(client, false)
-				close(client.Send)
+				client.closeSend()
 			}
 
 			for id := range h.clients {
@@ -357,59 +448,40 @@ func (h *Hub) Run() {
 
 			case "cmd":
 				client, ok := h.clients[msg.From]
-				if !ok || client.Runtime == nil || client.MudConn == nil {
+				if !ok {
 					continue
 				}
-				client.Runtime.ProcessCommand(client.MudConn, msg.Payload)
+				input := msg.Payload
+				h.withSession(client, func(rt gateway.WorldRuntime, pConn *driver.PlayerConnection) {
+					rt.ProcessCommand(pConn, input)
+				})
 
 			case "save_file":
-				client, ok := h.clients[msg.From]
-				if !ok || client.Runtime == nil || client.MudConn == nil {
-					continue
-				}
-				var saveReq struct {
-					Path    string `json:"path"`
-					Content string `json:"content"`
-				}
-				if err := json.Unmarshal([]byte(msg.Payload), &saveReq); err != nil {
-					if drv := client.Runtime.Driver(); drv != nil && client.MudConn.Object != nil {
-						drv.TellObject(client.MudConn.Object, "❌ 存檔失敗：無效的 JSON 格式\n")
-					}
-					continue
-				}
-				okCompile, resolvedPath, errMsg := client.Runtime.SaveWebFile(client.MudConn, saveReq.Path, saveReq.Content)
-				if okCompile {
-					h.sendToClient(client, Message{
-						Type:    "compile_success",
-						From:    "system",
-						To:      client.ID,
-						WorldID: client.WorldID,
-						Payload: resolvedPath,
-					})
-				} else {
-					h.sendToClient(client, Message{
-						Type:    "compile_error",
-						From:    "system",
-						To:      client.ID,
-						WorldID: client.WorldID,
-						Payload: errMsg,
-					})
+				if client, ok := h.clients[msg.From]; ok {
+					h.saveFile(client, msg.Payload)
 				}
 
 			case "request_edit":
 				client, ok := h.clients[msg.From]
-				if !ok || client.Runtime == nil || client.MudConn == nil {
+				if !ok {
 					continue
 				}
-				client.Runtime.ProcessCommand(client.MudConn, "edit "+msg.Payload)
+				input := "edit " + msg.Payload
+				h.withSession(client, func(rt gateway.WorldRuntime, pConn *driver.PlayerConnection) {
+					rt.ProcessCommand(pConn, input)
+				})
 
 			case "close_file":
-				client, ok := h.clients[msg.From]
-				if ok && client.Runtime != nil && client.MudConn != nil {
-					client.Runtime.CloseEditor(client.MudConn)
+				if client, ok := h.clients[msg.From]; ok {
+					h.withSession(client, func(rt gateway.WorldRuntime, pConn *driver.PlayerConnection) {
+						rt.CloseEditor(pConn)
+					})
 				}
 
 			case "chat":
+				if !h.mayRelay(msg.From) {
+					continue
+				}
 				h.deliverChatToWorlds(msg.Username, msg.Payload)
 				for id, peer := range h.clients {
 					if peer.IsP2P || id != msg.From {
@@ -418,6 +490,9 @@ func (h *Hub) Run() {
 				}
 
 			default:
+				if !h.mayRelay(msg.From) {
+					continue
+				}
 				if peer, ok := h.clients[msg.To]; ok {
 					h.sendToClient(peer, msg)
 				}
@@ -426,14 +501,33 @@ func (h *Hub) Run() {
 	}
 }
 
-func (h *Hub) deliverChatToWorlds(sender, content string) {
-	if h.defaultWorld != nil {
-		h.defaultWorld.ReceiveP2PMessage(sender, content)
-		return
+// mayRelay 僅允許本機廣播與節點連線轉送 chat 及任意訊息；瀏覽器客戶端一律丟棄。
+// 注意：這不是安全邊界，p2p=true 目前由客戶端自行宣告，節點認證屬 Federation 協議範圍。
+func (h *Hub) mayRelay(from string) bool {
+	if from == localSender {
+		return true
 	}
-	if reg, ok := h.registry.(*gateway.Registry); ok && reg != nil {
-		for _, rt := range reg.Runtimes() {
-			rt.ReceiveP2PMessage(sender, content)
+	sender, ok := h.clients[from]
+	return ok && sender.IsP2P
+}
+
+// DeliverRemoteChat 將遠端節點收到的訊息送進所有本機世界。
+// 可由任何 goroutine 呼叫。
+func (h *Hub) DeliverRemoteChat(sender, content string) {
+	h.remote <- Message{Type: "chat", Username: sender, Payload: content}
+}
+
+// deliverChatToWorlds 是本機與遠端聊天共用的唯一扇出路徑（僅限 Run() 的 goroutine 呼叫）
+func (h *Hub) deliverChatToWorlds(sender, content string) {
+	var targets []gateway.WorldRuntime
+	if h.defaultWorld != nil {
+		targets = []gateway.WorldRuntime{h.defaultWorld}
+	} else if reg, ok := h.registry.(*gateway.Registry); ok && reg != nil {
+		targets = reg.Runtimes()
+	}
+	for _, rt := range targets {
+		if !h.worker(rt.WorldID()).tryPost(func() { rt.ReceiveP2PMessage(sender, content) }) {
+			log.Printf("⚠️ 世界 %s 忙碌，丟棄一則跨界訊息", rt.WorldID())
 		}
 	}
 }
@@ -448,7 +542,7 @@ func (h *Hub) UpdateClientUsername(id, newName string) {
 func (h *Hub) BroadcastChat(sender, content string) {
 	h.forward <- Message{
 		Type:     "chat",
-		From:     "local",
+		From:     localSender,
 		Username: sender,
 		Payload:  content,
 	}

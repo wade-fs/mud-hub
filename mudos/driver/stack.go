@@ -8,6 +8,10 @@ import (
 	"mudos/object"
 )
 
+// maxDriverCallDepth 限制經由 CallFunction 的巢狀深度。
+// 每層內部另受 evaluator.MaxCallDepth 限制，兩者相乘即最壞情況的 LPC 總深度。
+const maxDriverCallDepth = 50
+
 type RuntimeError struct {
 	Message  string
 	File     string
@@ -20,6 +24,26 @@ type callFrame struct {
 	Function string
 	Object   *object.LPCObject // 🚀 新增：執行此框架的物件
 	Origin   int               // 🚀 新增：呼叫來源類型
+}
+
+// enterClosure 記錄目前 goroutine 的閉包巢狀深度
+func (d *Driver) enterClosure() (leave func(), ok bool) {
+	gid := getGID()
+	depth := 0
+	if v, found := d.closureDepth.Load(gid); found {
+		depth = v.(int)
+	}
+	if depth >= maxDriverCallDepth {
+		return nil, false
+	}
+	d.closureDepth.Store(gid, depth+1)
+	return func() {
+		if depth == 0 {
+			d.closureDepth.Delete(gid)
+		} else {
+			d.closureDepth.Store(gid, depth)
+		}
+	}, true
 }
 
 func (d *Driver) getCallStack() []callFrame {

@@ -61,6 +61,11 @@ func (d *Driver) CallFunction(obj *object.LPCObject, funcName string, args []obj
 		return &object.Integer{Value: 0}
 	}
 
+	if len(d.getCallStack()) >= maxDriverCallDepth {
+		log.Printf("🔥 跨物件呼叫深度超過上限 (%d): %s::%s()", maxDriverCallDepth, obj.Filename, funcName)
+		return object.NewError("跨物件呼叫深度超過上限 (%d)", maxDriverCallDepth)
+	}
+
 	// 🚀 更新活動時間
 	obj.LastActivity = time.Now().Unix()
 

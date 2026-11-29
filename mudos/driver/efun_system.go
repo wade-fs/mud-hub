@@ -545,7 +545,7 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 		Fn: func(args ...object.Object) object.Object {
 			var userObjs []object.Object
 			d.interactiveObjects.Range(func(key, value interface{}) bool {
-				if conn, ok := value.(*PlayerConnection); ok && conn.IsActive {
+				if conn, ok := value.(*PlayerConnection); ok && conn.IsActive() {
 					userObjs = append(userObjs, conn.Object)
 				}
 				return true
@@ -678,6 +678,10 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 				if i, ok := args[0].(*object.Integer); ok {
 					exitCode = int(i.Value)
 				}
+			}
+			if d.Config.OnShutdown != nil {
+				d.Config.OnShutdown(exitCode)
+				return &object.Nil{}
 			}
 			fmt.Printf("🛑 收到關閉指令 (Code: %d)，伺服器準備關閉...\n", exitCode)
 			go func() { time.Sleep(500 * time.Millisecond); os.Exit(exitCode) }()

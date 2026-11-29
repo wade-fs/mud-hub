@@ -172,7 +172,7 @@ func Eval(node ast.Node, env object.Environment) object.Object {
 			return args[0]
 		}
 
-		res := applyFunction(function, args)
+		res := applyFunction(function, args, env)
 		if res == nil {
 			return &object.Integer{Value: 0}
 		}
@@ -1117,10 +1117,15 @@ func extendFunctionEnv(fn *object.Function, args []object.Object) object.Environ
 	return env
 }
 
-func applyFunction(fn object.Object, args []object.Object) object.Object {
+func applyFunction(fn object.Object, args []object.Object, caller object.Environment) object.Object {
 	switch fn := fn.(type) {
 	case *object.Function:
+		depth := callDepth(caller) + 1
+		if depth > MaxCallDepth {
+			return newError("函式呼叫深度超過上限 (%d)，已中止", MaxCallDepth)
+		}
 		extendedEnv := extendFunctionEnv(fn, args)
+		extendedEnv.Set(callDepthKey, &object.Integer{Value: depth})
 		// 🚀 關鍵修正：必須傳遞 origin_file 資訊，否則繼承呼叫 (::) 會失效
 		extendedEnv.Set("__origin_file", &object.String{Value: fn.OriginFile})
 		evaluated := Eval(fn.Body, extendedEnv)
@@ -1531,7 +1536,10 @@ func evalForStatement(node *ast.ForStatement, env object.Environment) object.Obj
 	}
 
 	var result object.Object
-	for {
+	for iterations := 0; ; iterations++ {
+		if iterations >= MaxLoopIterations {
+			return loopLimitError()
+		}
 		if node.Condition != nil {
 			cond := Eval(node.Condition, loopEnv)
 			if isError(cond) { return cond }
@@ -1557,7 +1565,10 @@ func evalForStatement(node *ast.ForStatement, env object.Environment) object.Obj
 
 func evalWhileStatement(node *ast.WhileStatement, env object.Environment) object.Object {
 	var result object.Object
-	for {
+	for iterations := 0; ; iterations++ {
+		if iterations >= MaxLoopIterations {
+			return loopLimitError()
+		}
 		cond := Eval(node.Condition, env)
 		if isError(cond) { return cond }
 		if !isTruthy(cond) { break }
@@ -1576,7 +1587,10 @@ func evalWhileStatement(node *ast.WhileStatement, env object.Environment) object
 
 func evalDoWhileStatement(node *ast.DoWhileStatement, env object.Environment) object.Object {
 	var result object.Object
-	for {
+	for iterations := 0; ; iterations++ {
+		if iterations >= MaxLoopIterations {
+			return loopLimitError()
+		}
 		result = Eval(node.Body, env)
 		if isError(result) { return result }
 

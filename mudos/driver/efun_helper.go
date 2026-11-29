@@ -21,6 +21,11 @@ func (d *Driver) ExecuteCallback(obj *object.LPCObject, fnArg object.Object, arg
 		// 🚀 執行 Lambda
 		if v.Lambda != nil || len(v.Expressions) > 0 || len(v.Parameters) > 0 {
 			log.Printf("🎮 [Callback] %s-><lambda>(%v)", obj.Filename, args)
+			leave, ok := d.enterClosure()
+			if !ok {
+				return object.NewError("閉包呼叫深度超過上限 (%d)", maxDriverCallDepth)
+			}
+			defer leave()
 			// 建立一個閉包環境，繼承自定義時的環境
 			lambdaEnv := object.NewEnclosedEnvironment(v.Env)
 

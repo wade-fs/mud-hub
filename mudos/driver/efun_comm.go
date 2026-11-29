@@ -28,7 +28,7 @@ func (d *Driver) registerCommEfuns(obj *object.LPCObject) {
 			}
 
 			d.interactiveObjects.Range(func(key, value interface{}) bool {
-				if conn, ok := value.(*PlayerConnection); ok && conn.IsActive {
+				if conn, ok := value.(*PlayerConnection); ok && conn.IsActive() {
 					if tp == nil || conn != tp { // 排除發送者自己
 						safeMsg := strings.ReplaceAll(msg, "\r\n", "\n")
 						conn.Send(strings.ReplaceAll(safeMsg, "\n", "\r\n"))
@@ -61,7 +61,7 @@ func (d *Driver) registerCommEfuns(obj *object.LPCObject) {
 			}
 
 			// 只要玩家物件存在且處於活動狀態，就呼叫 p.Send
-			if p != nil && p.IsActive {
+			if p != nil && p.IsActive() {
 				safeMsg := strings.ReplaceAll(msg, "\r\n", "\n")
 				safeMsg = strings.ReplaceAll(safeMsg, "\n", "\r\n")
 				p.Send(safeMsg)
@@ -94,7 +94,7 @@ func (d *Driver) registerCommEfuns(obj *object.LPCObject) {
 				p = d.GetConnectionFromObject(obj)
 			}
 
-			if p != nil && p.IsActive {
+			if p != nil && p.IsActive() {
 				p.OutputRaw = true
 				p.Send(msg)
 				p.OutputRaw = false
@@ -452,7 +452,7 @@ func (d *Driver) registerInteractiveEfuns(obj *object.LPCObject) {
 	obj.Vars.Set("this_interactive", &object.Builtin{
 		Fn: func(args ...object.Object) object.Object {
 			p := d.GetCurrentPlayer()
-			if p != nil && p.Object != nil && p.IsActive {
+			if p != nil && p.Object != nil && p.IsActive() {
 				return p.Object
 			}
 			return &object.Nil{}

@@ -22,6 +22,10 @@ type Node struct {
 	Peers     map[string]*Peer
 	mu        sync.RWMutex
 	
+	// OnInboundChat 若有設定，遠端聊天交給它處理（Multi-World 扇出）；
+	// 為 nil 時沿用 Driver.OnP2PMessage（單一世界模式）。須在 Start() 前設定。
+	OnInboundChat func(sender, content string)
+
 	HubURL    string
 	stopped   bool
 }
@@ -76,14 +80,16 @@ func (n *Node) connect() error {
 	
 	// 🚀 新增：帶上本機的 mudlib_id 作為初始 username
 	// 這樣信令中心才會知道這個 Anonymous 是誰
-	systemD, err := n.Driver.LoadObject("/secure/system_d.c")
-	if err == nil && systemD != nil {
-		if res := n.Driver.CallFunction(systemD, "query_mudlib_id", nil); res != nil {
-			if s, ok := res.(*driver_object.String); ok {
-				q.Set("username", s.Value)
+	n.Driver.Exec(func() {
+		systemD, err := n.Driver.LoadObject("/secure/system_d.c")
+		if err == nil && systemD != nil {
+			if res := n.Driver.CallFunction(systemD, "query_mudlib_id", nil); res != nil {
+				if s, ok := res.(*driver_object.String); ok {
+					q.Set("username", s.Value)
+				}
 			}
 		}
-	}
+	})
 
 	u.RawQuery = q.Encode()
 
@@ -255,9 +261,15 @@ func (n *Node) setupDataChannel(peerID string, dc *pion.DataChannel) {
 }
 
 func (n *Node) broadcastToMUD(content, sender string) {
-	if n.Driver.OnP2PMessage != nil {
-		n.Driver.OnP2PMessage(sender, content)
+	if n.OnInboundChat != nil {
+		n.OnInboundChat(sender, content)
+		return
 	}
+	n.Driver.Exec(func() {
+		if n.Driver.OnP2PMessage != nil {
+			n.Driver.OnP2PMessage(sender, content)
+		}
+	})
 }
 
 func (n *Node) SendChat(sender, content string) {

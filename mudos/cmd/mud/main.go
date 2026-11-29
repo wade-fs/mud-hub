@@ -82,6 +82,8 @@ func setupGatewayP2P(reg *gateway.Registry, hub *signaling.Hub, hubURL string) {
 		sendChat = func(sender, content string) {
 			node.SendChat(sender, content)
 		}
+		// 遠端訊息與本機訊息走同一扇出路徑，送達所有本機世界
+		node.OnInboundChat = hub.DeliverRemoteChat
 		node.Start()
 		log.Println("🚀 Gateway P2P 節點已啟動，連接至:", hubURL)
 	} else {
@@ -92,10 +94,7 @@ func setupGatewayP2P(reg *gateway.Registry, hub *signaling.Hub, hubURL string) {
 
 	for _, rt := range runtimes {
 		if drv := rt.Driver(); drv != nil {
-			drv.P2PSendChat = sendChat
-			drv.OnP2PMessage = func(sender, content string) {
-				rt.ReceiveP2PMessage(sender, content)
-			}
+			drv.Exec(func() { drv.P2PSendChat = sendChat })
 		}
 	}
 }

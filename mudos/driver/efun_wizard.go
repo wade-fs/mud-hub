@@ -165,7 +165,7 @@ func (d *Driver) registerWizardEfuns(obj *object.LPCObject) {
 			if p == nil && obj.IsInteractive {
 				p = d.GetConnectionFromObject(obj)
 			}
-			if p == nil || !p.IsActive || p.OutputCallback == nil {
+			if p == nil || !p.IsActive() || p.OutputCallback == nil {
 				return &object.Integer{Value: 0} // 非 Web 玩家或連線不活動
 			}
 

@@ -115,7 +115,12 @@ func (r *DriverRuntime) safeRun(op string, fn func()) (panicked bool) {
 			log.Printf("🛡️ [Gateway:%s] recovered panic in %s: %v\n%s", r.manifest.WorldID, op, rec, string(debug.Stack()))
 		}
 	}()
-	fn()
+	// recover 在外層：fn panic 時執行鎖仍會由 Exec 的 defer 釋放
+	if r.driver != nil {
+		r.driver.Exec(fn)
+	} else {
+		fn()
+	}
 	return false
 }
 
@@ -129,7 +134,7 @@ func (r *DriverRuntime) AttachSession(sessionID, username, lang string, onOutput
 	pConn.Username = username
 	pConn.OutputCallback = func(mudText string) {
 		defer func() { recover() }()
-		if pConn.IsActive && onOutput != nil {
+		if pConn.IsActive() && onOutput != nil {
 			onOutput(mudText)
 		}
 	}
@@ -146,14 +151,15 @@ func (r *DriverRuntime) AttachSession(sessionID, username, lang string, onOutput
 			r.driver.RunCommand(pConn, userObj, "logon", nil)
 		}
 	}) {
-		pConn.IsActive = false
-		pConn.OutputCallback = nil
+		pConn.Shutdown()
+		if pConn.Object != nil {
+			r.driver.UnregisterInteractive(pConn.Object)
+		}
 		return nil, fmt.Errorf("world %s panicked while attaching session", r.manifest.WorldID)
 	}
 
 	if userObj == nil {
-		pConn.IsActive = false
-		pConn.OutputCallback = nil
+		pConn.Shutdown()
 		return nil, fmt.Errorf("world %s rejected connection", r.manifest.WorldID)
 	}
 	return pConn, nil
@@ -164,10 +170,10 @@ func (r *DriverRuntime) DetachSession(pConn *driver.PlayerConnection) {
 		return
 	}
 	r.safeRun("DetachSession", func() {
-		pConn.IsActive = false
+		pConn.SetActive(false)
+		defer pConn.Shutdown()
 		obj := pConn.Object
 		pConn.Object = nil
-		pConn.OutputCallback = nil
 		if obj != nil {
 			r.driver.RunCommand(pConn, obj, "net_dead", nil)
 			r.driver.UnregisterInteractive(obj)
@@ -185,7 +191,7 @@ func (r *DriverRuntime) ProcessCommand(pConn *driver.PlayerConnection, input str
 }
 
 func (r *DriverRuntime) SaveWebFile(pConn *driver.PlayerConnection, path, content string) (bool, string, string) {
-	if r.driver == nil || pConn == nil || pConn.Object == nil {
+	if r.driver == nil || pConn == nil {
 		return false, "", "session not attached"
 	}
 
@@ -195,6 +201,10 @@ func (r *DriverRuntime) SaveWebFile(pConn *driver.PlayerConnection, path, conten
 
 	if r.safeRun("SaveWebFile", func() {
 		obj := pConn.Object
+		if obj == nil {
+			errMsg = "session not attached"
+			return
+		}
 		resolvedPath = r.driver.ResolvePath(obj.Filename, path)
 		allowed, permErr := r.driver.CheckWritePermission(obj, resolvedPath, "save_web_file")
 		if !allowed {
@@ -241,10 +251,13 @@ func (r *DriverRuntime) SaveWebFile(pConn *driver.PlayerConnection, path, conten
 }
 
 func (r *DriverRuntime) CloseEditor(pConn *driver.PlayerConnection) {
-	if r.driver == nil || pConn == nil || pConn.Object == nil {
+	if r.driver == nil || pConn == nil {
 		return
 	}
 	r.safeRun("CloseEditor", func() {
+		if pConn.Object == nil {
+			return
+		}
 		r.driver.CallFunction(pConn.Object, "cleanup_editor", nil)
 	})
 }
@@ -274,9 +287,11 @@ func (r *DriverRuntime) SetCallbacks(onUsernameUpdate func(sid, newName string),
 	if r.driver == nil {
 		return
 	}
-	r.driver.OnUsernameUpdate = onUsernameUpdate
-	r.driver.OnDisconnect = onDisconnect
-	r.driver.OnP2PMessage = onP2P
+	r.driver.Exec(func() {
+		r.driver.OnUsernameUpdate = onUsernameUpdate
+		r.driver.OnDisconnect = onDisconnect
+		r.driver.OnP2PMessage = onP2P
+	})
 }
 
 func (r *DriverRuntime) Stop() {

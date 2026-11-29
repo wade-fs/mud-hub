@@ -33,6 +33,8 @@ type DriverConfig struct {
 	GlobalInclude   string // 🚀 新增：全域自動引入標頭檔
 	SimulEfunFile   string // 🚀 新增：指定 SimulEfun 檔案路徑
 	StripModifiers  bool   // 🚀 新增：是否移除 static, varargs, nomask 等修飾詞 (用於相容 Legacy fs)
+	// OnShutdown 接管 LPC 的 shutdown()。為 nil 時結束整個程序（單一世界模式）。
+	OnShutdown func(exitCode int)
 }
 
 func (c DriverConfig) effectiveLogPath() string {
@@ -48,6 +50,7 @@ func (c DriverConfig) effectiveLogPath() string {
 // Driver MUD 伺服器核心
 type Driver struct {
 	mu           sync.RWMutex
+	execMu       sync.Mutex // 世界執行鎖，見 Exec
 	ObjectTable  map[string]*object.LPCObject
 	UUIDTable    map[string]*object.LPCObject // 🚀 新增：UUID 快速索引表
 	Heartbeats   map[*object.LPCObject]bool
@@ -67,6 +70,7 @@ type Driver struct {
 	playerContexts     sync.Map
 	interactiveObjects sync.Map
 	callStacks         sync.Map // 🚀 新增：goroutine ID -> []callFrame
+	closureDepth       sync.Map // goroutine ID -> int
 
 	// 🚀 權限檢查遞迴防護
 	inPermissionCheck sync.Map // goroutine ID -> bool
@@ -151,6 +155,17 @@ func New(config DriverConfig) *Driver {
 		shutdownCh:  make(chan struct{}),
 		StartTime:   time.Now(),
 	}
+}
+
+// Exec 在世界執行鎖內執行 fn，使同一世界的 LPC 一次只有一條執行緒在跑
+// （物件變數、PlayerConnection 等狀態沒有各自的鎖）。不同世界彼此平行。
+//
+// 只能在「進入 Driver 的最外層」呼叫：背景排程、Gateway runtime、P2P 節點。
+// 鎖不可重入，efun 與 Driver 內部函式不得呼叫。Start() 期間背景迴圈尚未啟動，不需要。
+func (d *Driver) Exec(fn func()) {
+	d.execMu.Lock()
+	defer d.execMu.Unlock()
+	fn()
 }
 
 // FindObject 尋找指定路徑的藍圖物件
@@ -258,7 +273,7 @@ func (d *Driver) Stop() {
 func (d *Driver) OnlineCount() int {
 	count := 0
 	d.interactiveObjects.Range(func(_, value interface{}) bool {
-		if pconn, ok := value.(*PlayerConnection); ok && pconn != nil && pconn.IsActive {
+		if pconn, ok := value.(*PlayerConnection); ok && pconn != nil && pconn.IsActive() {
 			count++
 		}
 		return true

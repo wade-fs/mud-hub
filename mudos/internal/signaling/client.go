@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
-	"mudos/driver"
-	"mudos/internal/gateway"
 )
 
 var upgrader = websocket.Upgrader{
@@ -26,8 +25,33 @@ type Client struct {
 	Conn     *websocket.Conn
 	Hub      *Hub
 	Send     chan Message
-	MudConn  *driver.PlayerConnection
-	Runtime  gateway.WorldRuntime
+
+	session *worldSession // 僅限 Hub.Run() 的 goroutine 存取
+
+	sendMu     sync.Mutex // 保護 Send 的寫入與關閉（輸出來自多個 goroutine）
+	sendClosed bool
+}
+
+// trySend 非阻塞送出；Send 已關閉或緩衝區已滿時丟棄
+func (c *Client) trySend(msg Message) {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	if c.sendClosed {
+		return
+	}
+	select {
+	case c.Send <- msg:
+	default:
+	}
+}
+
+func (c *Client) closeSend() {
+	c.sendMu.Lock()
+	defer c.sendMu.Unlock()
+	if !c.sendClosed {
+		c.sendClosed = true
+		close(c.Send)
+	}
 }
 
 func HandleWS(hub *Hub, w http.ResponseWriter, r *http.Request) {

@@ -311,7 +311,8 @@ func (d *Driver) MoveObject(item *object.LPCObject, dest *object.LPCObject) {
 	if item.IsLiving {
 		pConn := d.getPlayerConnection(item)
 		if pConn == nil {
-			pConn = &PlayerConnection{Object: item, IsActive: true}
+			pConn = &PlayerConnection{Object: item}
+			pConn.SetActive(true)
 		}
 
 		restore := d.setPlayerContext(pConn)
@@ -342,7 +343,8 @@ func (d *Driver) MoveObject(item *object.LPCObject, dest *object.LPCObject) {
 	if dest != nil && dest.IsLiving {
 		pConn := d.getPlayerConnection(dest)
 		if pConn == nil {
-			pConn = &PlayerConnection{Object: dest, IsActive: true}
+			pConn = &PlayerConnection{Object: dest}
+			pConn.SetActive(true)
 		}
 
 		restore := d.setPlayerContext(pConn)
@@ -358,7 +360,8 @@ func (d *Driver) MoveObject(item *object.LPCObject, dest *object.LPCObject) {
 			if o != nil && o != item && o.IsLiving && !o.IsDestructed {
 				pConn := d.getPlayerConnection(o)
 				if pConn == nil {
-					pConn = &PlayerConnection{Object: o, IsActive: true}
+					pConn = &PlayerConnection{Object: o}
+					pConn.SetActive(true)
 				}
 
 				restore := d.setPlayerContext(pConn)
@@ -400,7 +403,7 @@ func (d *Driver) DestructObject(obj *object.LPCObject) {
 		})
 	}
 	if targetConn != nil {
-		targetConn.IsActive = false
+		targetConn.SetActive(false)
 		if targetConn.Conn != nil {
 			targetConn.Conn.Close()
 		}

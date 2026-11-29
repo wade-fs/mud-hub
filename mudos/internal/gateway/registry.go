@@ -2,10 +2,12 @@ package gateway
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -96,6 +98,76 @@ func (r *Registry) StopAll() {
 	}
 }
 
+// worldIDPattern 限制 world_id 字元，因其會用於組合 data / log 實體路徑與 URL
+var worldIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// loadWorld 載入單一世界並註冊。目錄內沒有 manifest.json 時視為非世界目錄，直接略過。
+func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, cleanUp time.Duration) (err error) {
+	manifestPath := filepath.Join(worldDir, "manifest.json")
+	raw, err := os.ReadFile(manifestPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read %s: %w", manifestPath, err)
+	}
+
+	var manifest WorldManifest
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		return fmt.Errorf("parse %s: %w", manifestPath, err)
+	}
+	if manifest.WorldID == "" {
+		manifest.WorldID = dirName
+	}
+	worldID := manifest.WorldID
+	if !worldIDPattern.MatchString(worldID) {
+		return fmt.Errorf("invalid world_id: %q", worldID)
+	}
+	// 必須在啟動前檢查，否則重複的世界會先寫入既有世界的 data 目錄
+	if _, exists := reg.Get(worldID); exists {
+		return fmt.Errorf("duplicate world_id: %s", worldID)
+	}
+
+	var dataPath, logPath string
+	if cfg.DataDir != "" {
+		dataPath = filepath.Join(cfg.DataDir, worldID)
+	}
+	if cfg.LogDir != "" {
+		logPath = filepath.Join(cfg.LogDir, worldID)
+	}
+
+	var drv *driver.Driver
+	defer func() {
+		if rec := recover(); rec != nil {
+			err = fmt.Errorf("panic while loading world %s: %v", worldID, rec)
+		}
+		if err != nil && drv != nil {
+			drv.Stop()
+		}
+	}()
+
+	drv = driver.New(driver.DriverConfig{
+		MudLibPath:      worldDir,
+		CommonPath:      cfg.CommonDir,
+		DataPath:        dataPath,
+		LogPath:         logPath,
+		MasterFile:      masterFile,
+		HeartBeatTick:   cfg.HeartBeatTick,
+		CleanUpInterval: cleanUp,
+		// 單一世界不得結束整個 Gateway 程序
+		OnShutdown: func(exitCode int) {
+			log.Printf("🛡️ [Gateway:%s] 已拒絕 shutdown(%d)：Gateway 模式下世界不可關閉伺服器程序", worldID, exitCode)
+		},
+	})
+
+	log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", worldID, manifest.Name, worldDir, dataPath)
+	if err := drv.Start(); err != nil {
+		return fmt.Errorf("start world %s: %w", worldID, err)
+	}
+
+	return reg.Register(NewDriverRuntime(manifest, drv, worldDir))
+}
+
 // LoadWorlds 掃描 WorldsDir/*/manifest.json，為每個世界建立獨立 Driver 並啟動
 func LoadWorlds(cfg Config) (*Registry, error) {
 	entries, err := os.ReadDir(cfg.WorldsDir)
@@ -113,6 +185,7 @@ func LoadWorlds(cfg Config) (*Registry, error) {
 	}
 
 	reg := NewRegistry()
+	var failures []error
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -123,58 +196,17 @@ func LoadWorlds(cfg Config) (*Registry, error) {
 		}
 
 		worldDir := filepath.Join(cfg.WorldsDir, dirName)
-		manifestPath := filepath.Join(worldDir, "manifest.json")
-		raw, err := os.ReadFile(manifestPath)
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			reg.StopAll()
-			return nil, fmt.Errorf("read %s: %w", manifestPath, err)
-		}
-
-		var manifest WorldManifest
-		if err := json.Unmarshal(raw, &manifest); err != nil {
-			reg.StopAll()
-			return nil, fmt.Errorf("parse %s: %w", manifestPath, err)
-		}
-		if manifest.WorldID == "" {
-			manifest.WorldID = dirName
-		}
-
-		var dataPath, logPath string
-		if cfg.DataDir != "" {
-			dataPath = filepath.Join(cfg.DataDir, manifest.WorldID)
-		}
-		if cfg.LogDir != "" {
-			logPath = filepath.Join(cfg.LogDir, manifest.WorldID)
-		}
-
-		drv := driver.New(driver.DriverConfig{
-			MudLibPath:      worldDir,
-			CommonPath:      cfg.CommonDir,
-			DataPath:        dataPath,
-			LogPath:         logPath,
-			MasterFile:      masterFile,
-			HeartBeatTick:   cfg.HeartBeatTick,
-			CleanUpInterval: cleanUp,
-		})
-
-		log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", manifest.WorldID, manifest.Name, worldDir, dataPath)
-		if err := drv.Start(); err != nil {
-			reg.StopAll()
-			return nil, fmt.Errorf("start world %s: %w", manifest.WorldID, err)
-		}
-
-		rt := NewDriverRuntime(manifest, drv, worldDir)
-		if err := reg.Register(rt); err != nil {
-			rt.Stop()
-			reg.StopAll()
-			return nil, err
+		// 單一世界載入失敗只略過該世界，不影響其他世界
+		if err := loadWorld(reg, cfg, worldDir, dirName, masterFile, cleanUp); err != nil {
+			log.Printf("❌ 略過世界目錄 %s: %v", worldDir, err)
+			failures = append(failures, fmt.Errorf("%s: %w", dirName, err))
 		}
 	}
 
 	if len(reg.order) == 0 {
+		if len(failures) > 0 {
+			return nil, fmt.Errorf("no world could be loaded under %s: %w", cfg.WorldsDir, errors.Join(failures...))
+		}
 		return nil, fmt.Errorf("no valid worlds found under %s", cfg.WorldsDir)
 	}
 	return reg, nil

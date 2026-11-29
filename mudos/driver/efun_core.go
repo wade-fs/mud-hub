@@ -119,7 +119,7 @@ func (d *Driver) registerCoreEfuns(obj *object.LPCObject) {
 			var target object.Object = &object.Nil{}
 			d.interactiveObjects.Range(func(key, value interface{}) bool {
 				conn, ok := value.(*PlayerConnection)
-				if ok && conn.IsActive && conn.Object != nil {
+				if ok && conn.IsActive() && conn.Object != nil {
 					res := d.CallFunction(conn.Object, "get_id", nil)
 					if s, isStr := res.(*object.String); isStr && s.Value == idStr.Value {
 						target = conn.Object
@@ -368,7 +368,8 @@ func (d *Driver) registerCoreEfuns(obj *object.LPCObject) {
 
 			pConn := d.getPlayerConnection(obj)
 			if pConn == nil {
-				pConn = &PlayerConnection{Object: obj, IsActive: true}
+				pConn = &PlayerConnection{Object: obj}
+				pConn.SetActive(true)
 			}
 			
 			// 🚀 核心修正：將所有 command() 的呼叫導向標準的指令處理流程

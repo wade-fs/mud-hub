@@ -2,8 +2,11 @@
 package driver
 
 import (
+	"log"
 	"net"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"mudos/object"
 )
@@ -14,10 +17,12 @@ type PlayerConnection struct {
 	Conn           net.Conn
 	Object         *object.LPCObject
 	Username       string
-	IsActive       bool
+	active         atomic.Bool // 跨 goroutine 讀寫，請用 IsActive() / SetActive()
 	History        []string
 	MaxHist        int
 	sendChan       chan string
+	done           chan struct{} // 關閉後 writePump 結束
+	shutdownOnce   sync.Once
 	NextInputFunc    string
 	NextInputClosure object.Object     // 🚀 新增：支援閉包回傳
 	NextInputObj     *object.LPCObject // 🚀 新增：支援指定物件回傳
@@ -29,22 +34,40 @@ type PlayerConnection struct {
 	SnoopedBy        *PlayerConnection // 🚀 新增：被誰監看 (Snoop)
 }
 
+// IsActive 回報連線是否仍有效
+func (p *PlayerConnection) IsActive() bool { return p.active.Load() }
+
+// SetActive 設定連線有效狀態
+func (p *PlayerConnection) SetActive(v bool) { p.active.Store(v) }
+
 func (p *PlayerConnection) Close() {
 	if p.Conn != nil {
 		p.Conn.Close()
 	}
-	p.IsActive = false
+	p.SetActive(false)
+}
+
+// Shutdown 停用連線並結束背景寫手 goroutine（可重複呼叫）
+func (p *PlayerConnection) Shutdown() {
+	p.SetActive(false)
+	p.shutdownOnce.Do(func() {
+		if p.done != nil {
+			close(p.done)
+		}
+	})
 }
 
 func NewPlayerConnection(conn net.Conn, obj *object.LPCObject) *PlayerConnection {
 	p := &PlayerConnection{
 		Conn:     conn,
 		Object:   obj,
-		IsActive: true,
 		History:  make([]string, 0),
 		MaxHist:  20,                     // 最多記錄 20 筆
 		sendChan: make(chan string, 256), // 256 筆訊息的緩衝區
+		done:     make(chan struct{}),
 	}
+
+	p.SetActive(true)
 
 	// 啟動專屬的「背景發送寫手」，避免阻塞主程式
 	go p.writePump()
@@ -58,14 +81,20 @@ func (p *PlayerConnection) writePump() {
 		defer p.Conn.Close()
 	}
 
-	for msg := range p.sendChan {
-		if !p.IsActive {
+	for {
+		var msg string
+		select {
+		case msg = <-p.sendChan:
+		case <-p.done:
+			return
+		}
+		if !p.IsActive() {
 			break
 		}
 
 		// 👉 優先判定：如果有設定 Callback，就走 WebSocket 輸出
 		if p.OutputCallback != nil {
-			p.OutputCallback(msg)
+			p.deliver(msg)
 			continue
 		}
 
@@ -75,20 +104,32 @@ func (p *PlayerConnection) writePump() {
 			cleanMsg := strings.TrimPrefix(msg, "__RAW__")
 			_, err := p.Conn.Write([]byte(cleanMsg))
 			if err != nil {
-				p.IsActive = false
+				p.SetActive(false)
 				break
 			}
 		}
 	}
 }
 
+// deliver 呼叫輸出 callback，panic 不得終止整個程序
+func (p *PlayerConnection) deliver(msg string) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			log.Printf("🛡️ recovered panic in output callback (session %s): %v", p.SessionID, rec)
+		}
+	}()
+	if cb := p.OutputCallback; cb != nil {
+		cb(msg)
+	}
+}
+
 func (p *PlayerConnection) Send(msg string) {
-	if !p.IsActive {
+	if !p.IsActive() {
 		return
 	}
 
 	// 🚀 Snoop 功能：如果有人正在監看此玩家，同步發送
-	if p.SnoopedBy != nil && p.SnoopedBy.IsActive {
+	if p.SnoopedBy != nil && p.SnoopedBy.IsActive() {
 		p.SnoopedBy.Send("%" + msg) // Snoop 訊息通常加個前綴
 	}
 
