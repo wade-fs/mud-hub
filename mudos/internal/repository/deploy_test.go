@@ -110,6 +110,8 @@ func TestDeployNeverOverwrites(t *testing.T) {
 	if err := os.Mkdir(d.worldDir("emptydir"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// 名為 once-dir 的世界目錄曾以其他 ID 建立過資料
+	writeFiles(t, d.DataDir, map[string]string{"renamed/.world.json": `{"world_id":"renamed","world_dir":"once-dir"}`})
 	store, err := platform.OpenStore(d.accountsPath())
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +125,7 @@ func TestDeployNeverOverwrites(t *testing.T) {
 	}
 	before := snapshotDir(t, d.WorldsDir)
 
-	for _, id := range []string{"taken", "inner-id", "emptydir", "olddata", "was-bound", "upstream", "platform", "../x", "_hidden", "UPPER", ""} {
+	for _, id := range []string{"taken", "inner-id", "emptydir", "olddata", "once-dir", "was-bound", "upstream", "platform", "../x", "_hidden", "UPPER", ""} {
 		if err := deploy(t, d, repo, id); err == nil {
 			t.Errorf("%q accepted", id)
 		}
@@ -187,10 +189,17 @@ func TestDeployedRealWorldBootsBesideTheOriginal(t *testing.T) {
 	writeFiles(t, repo, map[string]string{"manifest.json": strings.Replace(string(raw), `"_template"`, `"story"`, 1)})
 	commitAll(t, repo, "world")
 	d := testDeployer(t)
-	for _, id := range []string{"story-a", "story-b"} {
-		if err := deploy(t, d, repo, id); err != nil {
-			t.Fatal(err)
-		}
+	if err := deploy(t, d, repo, "story-a"); err != nil {
+		t.Fatal(err)
+	}
+	// 伺服器先跑過一次（留下資料與身分紀錄），之後才部署第二個衍生世界
+	first, err := gateway.LoadWorlds(gateway.Config{WorldsDir: d.WorldsDir, CommonDir: "../../../mudlib/common", DataDir: d.DataDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.StopAll()
+	if err := deploy(t, d, repo, "story-b"); err != nil {
+		t.Fatal(err)
 	}
 	reg, err := gateway.LoadWorlds(gateway.Config{WorldsDir: d.WorldsDir, CommonDir: "../../../mudlib/common", DataDir: d.DataDir})
 	if err != nil {

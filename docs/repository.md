@@ -38,7 +38,7 @@ bin/worldctl update -ref <ref> <ID>
 
 部署出的世界：
 
-- `manifest.json` 的 `world_id` 改為新 ID，`mudlib_id` 保持來源值，`source` 記錄來源 `world_id`、儲存庫位址與完整 commit。其他欄位保留（排版與欄位順序會改變）。
+- `manifest.json` 的 `world_id` 改為新 ID，`mudlib_id` 保持來源值（跨服聊天中未命名的伺服器名稱可能因此相同；來源世界以 `world_id` 區分），`source` 記錄來源 `world_id`、儲存庫位址與完整 commit。其他欄位保留（排版與欄位順序會改變）。
 - 目錄內沒有 `.git`。
 - 部署紀錄（含各檔案雜湊）在 `<worlds>/.deployments/<ID>.json`，位於世界目錄之外。
 

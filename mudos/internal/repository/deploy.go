@@ -135,6 +135,10 @@ func (d *Deployer) available(id string) error {
 			return fmt.Errorf("%q 已被使用: %s (%s)。部署一律建立新世界，不覆蓋", id, c.why, c.path)
 		}
 	}
+	// 與伺服器啟動時相同的檢查：某份舊資料曾由同名世界目錄以其他 ID 建立時，伺服器會拒絕載入
+	if err := manifest.CheckIdentity(probe, id, filepath.Join(d.DataDir, id), d.DataDir); err != nil {
+		return fmt.Errorf("%q 已被使用: %w", id, err)
+	}
 	// 目錄名稱不一定等於 world_id
 	entries, err := os.ReadDir(d.WorldsDir)
 	if err != nil {
