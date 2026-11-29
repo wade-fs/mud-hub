@@ -187,11 +187,11 @@ Direct P2P DataChannel（Phase 6）、端對端加密、平台帳號（Phase 4�
 | 步驟 | Commit |
 |---|---|
 | P3-0 止血 | `3e16b33a` |
-| P3-1 Envelope、握手、保護機制 | 「(P3-1)」 |
-| P3-2 Hub relay | 「(P3-2)」 |
-| P3-3 節點客戶端 | 「(P3-3)」 |
+| P3-1 Envelope、握手、保護機制 | `91ead9b7` |
+| P3-2 Hub relay | `2d2851f8` |
+| P3-3 節點客戶端 | `9d60d0f8` |
 | 網頁指令連結注入修正（計畫外） | `7a7da8c1` |
-| P3-4 LPC 整合與 P3-5 移除舊通道 | 「(P3-4, P3-5)」 |
+| P3-4 LPC 整合與 P3-5 移除舊通道 | `36b927f4` |
 
 ### 9.1 與方案的差異
 
@@ -203,4 +203,13 @@ Direct P2P DataChannel（Phase 6）、端對端加密、平台帳號（Phase 4�
 - 遠端文字的方括號改為全形：網頁把 `[標籤|指令]` 顯示為點擊即送出指令的連結。
 - **計畫外漏洞**：`web/index.html:appendLook` 未跳脫引號即把指令放進 `onclick`，任何顯示給玩家的文字（含本機聊天）都能注入指令碼。以 Node 執行該函式確認並修正。
 - P3-4 與 P3-5 合併為一個 commit：兩者改的是同一組介面。
+
+### 9.2 驗證
+
+- `go test -race -count=3 ./...`：除一個新測試的預期值寫法錯誤外全部通過；修正後 `./driver` 重跑 3 次通過。堆疊中的 `panic` 來自刻意觸發的 `TestHeartBeatPanicIsContained`。
+- 端對端測試 `TestTwoServersChatThroughHub`：兩台真實世界伺服器經 Hub，以遊戲指令互傳。
+- 部署映像（唯讀根檔案系統）：`Dockerfile.hub` 與 `Dockerfile.forgotten-space` 兩個容器經 Hub 互傳；金鑰寫在資料磁碟（0600），重啟後節點 ID 不變並重新連上；`docker stop` 以 exit code 0 結束。
+- 內建 LPC 測試與 `e4ffcf1d` 的失敗清單相同（`forgotten-space` 25、`fsmud` 4 為既有失敗；新世界 58/58）。
+- 未驗證：實際公開網路、TLS／反向代理、雲端部署、瀏覽器中的實際操作、根目錄 `Dockerfile`、大量節點下的負載。
+- 沒有做獨立的安全審查。
 
