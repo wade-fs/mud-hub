@@ -187,7 +187,7 @@ func (d *Driver) registerWizardEfuns(obj *object.LPCObject) {
 			// 🚀 關鍵修正：Payload 必須是 JSON 字串，因為 Frontend 會解析它
 			innerPayload := fmt.Sprintf("{ \"path\": \"%s\", \"content\": %q }", resolvedPath, string(content))
 			payload := fmt.Sprintf("__JSON_MSG__{ \"type\": \"edit_file\", \"payload\": %q }", innerPayload)
-			p.Send(payload)
+			p.sendControl(payload)
 
 			return &object.Integer{Value: 1}
 		},

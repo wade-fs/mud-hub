@@ -10,6 +10,9 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// maxClientMessageBytes 單一 WebSocket 訊息上限（需容納網頁編輯器存檔）
+const maxClientMessageBytes = 1 << 20
+
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
 		return true
@@ -76,6 +79,8 @@ func HandleWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 			lang = lang[:pos]
 		}
 	}
+
+	conn.SetReadLimit(maxClientMessageBytes)
 
 	client := &Client{
 		ID:       uuid.NewString(),

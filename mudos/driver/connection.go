@@ -133,11 +133,41 @@ func (p *PlayerConnection) Send(msg string) {
 		p.SnoopedBy.Send("%" + msg) // Snoop 訊息通常加個前綴
 	}
 
-	finalMsg := msg
+	finalMsg := defuseControlMarkers(msg)
 	if p.OutputRaw {
-		finalMsg = "__RAW__" + msg
+		finalMsg = rawMarker + msg
 	}
+	p.enqueue(finalMsg)
+}
 
+// 輸出開頭的標記會讓 Hub 把文字當成 HTML 或任意類型的瀏覽器訊息。
+// 它們只能由 Driver 產生：LPC 文字（可能含遠端或其他玩家的輸入）經 Send 時一律移除。
+const (
+	rawMarker     = "__RAW__"
+	jsonMsgMarker = "__JSON_MSG__"
+)
+
+func defuseControlMarkers(msg string) string {
+	for {
+		switch {
+		case strings.HasPrefix(msg, rawMarker):
+			msg = msg[len(rawMarker):]
+		case strings.HasPrefix(msg, jsonMsgMarker):
+			msg = msg[len(jsonMsgMarker):]
+		default:
+			return msg
+		}
+	}
+}
+
+// sendControl 供 Driver 自己組出的控制訊息使用，不可傳入未經包裝的 LPC 字串
+func (p *PlayerConnection) sendControl(msg string) {
+	if p.IsActive() {
+		p.enqueue(msg)
+	}
+}
+
+func (p *PlayerConnection) enqueue(finalMsg string) {
 	select {
 	case p.sendChan <- finalMsg:
 		// 成功放入緩衝區

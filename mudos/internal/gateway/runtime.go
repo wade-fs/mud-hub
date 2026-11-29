@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 
 	"mudos/driver"
 	"mudos/internal/manifest"
@@ -255,8 +256,21 @@ func (r *DriverRuntime) CloseEditor(pConn *driver.PlayerConnection) {
 	})
 }
 
+// 舊跨服協議以聊天字串的前綴分派，沒有任何認證：可遠端建立角色、執行指令，
+// 或讓任意文字原樣輸出到玩家畫面。聊天一律不得進入這些分派。
+var legacyProtocolPrefixes = []string{"fs_session|", "fs_query|", "fs_resp|", "fs_presence|", "dist_msg|"}
+
+func isLegacyProtocol(content string) bool {
+	for _, prefix := range legacyProtocolPrefixes {
+		if strings.HasPrefix(content, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *DriverRuntime) ReceiveP2PMessage(sender, content string) {
-	if r.driver == nil {
+	if r.driver == nil || isLegacyProtocol(content) {
 		return
 	}
 	r.safeRun("ReceiveP2PMessage", func() {

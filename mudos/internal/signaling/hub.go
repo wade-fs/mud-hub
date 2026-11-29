@@ -378,20 +378,13 @@ func (h *Hub) Run() {
 				}
 			}
 
-			for id, peer := range h.clients {
-				if id != client.ID {
-					h.sendToClient(peer, Message{
-						Type:     "peer-joined",
-						From:     client.ID,
-						To:       id,
-						Username: client.Username,
-					})
-					h.sendToClient(client, Message{
-						Type:     "peer-joined",
-						From:     id,
-						To:       client.ID,
-						Username: peer.Username,
-					})
+			// peer 通知只在節點之間傳送：瀏覽器的 ID 不得外洩
+			if client.IsP2P {
+				for id, peer := range h.clients {
+					if id != client.ID && peer.IsP2P {
+						h.sendToClient(peer, Message{Type: "peer-joined", From: client.ID, To: id, Username: client.Username})
+						h.sendToClient(client, Message{Type: "peer-joined", From: id, To: client.ID, Username: peer.Username})
+					}
 				}
 			}
 
@@ -410,14 +403,11 @@ func (h *Hub) Run() {
 				client.closeSend()
 			}
 
-			for id := range h.clients {
-				if peer, ok := h.clients[id]; ok {
-					h.sendToClient(peer, Message{
-						Type:     "peer-left",
-						From:     client.ID,
-						To:       id,
-						Username: client.Username,
-					})
+			if client.IsP2P {
+				for id, peer := range h.clients {
+					if peer.IsP2P {
+						h.sendToClient(peer, Message{Type: "peer-left", From: client.ID, To: id, Username: client.Username})
+					}
 				}
 			}
 
@@ -496,8 +486,9 @@ func (h *Hub) Run() {
 					continue
 				}
 				h.deliverChatToWorlds(msg.Username, msg.Payload)
-				for id, peer := range h.clients {
-					if peer.IsP2P || id != msg.From {
+				// 原始轉送只給節點。瀏覽器只會看到各世界 LPC 處理後的訊息。
+				for _, peer := range h.clients {
+					if peer.IsP2P {
 						h.sendToClient(peer, msg)
 					}
 				}
@@ -506,7 +497,7 @@ func (h *Hub) Run() {
 				if !h.mayRelay(msg.From) {
 					continue
 				}
-				if peer, ok := h.clients[msg.To]; ok {
+				if peer, ok := h.clients[msg.To]; ok && peer.IsP2P {
 					h.sendToClient(peer, msg)
 				}
 			}
