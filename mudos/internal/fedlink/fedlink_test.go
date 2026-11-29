@@ -23,6 +23,17 @@ type server struct {
 	svc  *Service
 }
 
+// hostile 是惡意伺服器自行宣告的名稱
+const hostile = `$HIR$[領獎|quit]__RAW__<img src=x onerror=alert(1)>`
+
+// worldTitle 讓以惡意名稱啟動的伺服器，其世界名稱同樣帶有惡意內容
+func worldTitle(server string) string {
+	if server == hostile {
+		return hostile
+	}
+	return "世界-" + server
+}
+
 // startServer 以真實世界啟動一台完整的伺服器（WebSocket、Hub、Federation）
 func startServer(t *testing.T, world, name string, opts func(addr string) Options) *server {
 	t.Helper()
@@ -40,10 +51,11 @@ func startServer(t *testing.T, world, name string, opts func(addr string) Option
 	}
 	hub := signaling.NewHub(drv)
 	go hub.Run()
+	manifest := gateway.WorldManifest{WorldID: world, Name: worldTitle(name)}
 	o := opts(addr)
 	o.Name = name
 	svc, err := Start(Config{Options: o, DefaultKeyPath: filepath.Join(data, "node.key"), Port: port, Hub: hub,
-		Worlds: []gateway.WorldRuntime{gateway.NewDriverRuntime(gateway.WorldManifest{WorldID: world}, drv, "")}})
+		Worlds: []gateway.WorldRuntime{gateway.NewDriverRuntime(manifest, drv, "")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,5 +208,50 @@ func TestStartRefusesKeyInsideWorld(t *testing.T) {
 	}
 	if _, statErr := os.Stat(key); statErr == nil {
 		t.Fatal("key was written")
+	}
+}
+
+// fsnodes 在兩個真實世界中都能使用，且對方自稱的名稱不會變成連結、顏色或網頁內容
+func TestFsnodesCommand(t *testing.T) {
+	for _, world := range []string{"forgotten-space", "fsmud"} {
+		t.Run(world, func(t *testing.T) {
+			t.Parallel()
+			local := startServer(t, world, "localsrv", func(addr string) Options { return Options{HubHosts: addr} })
+			p := login(t, local, "zzviewer", "觀察者")
+			p.send("fsnodes")
+			p.until("目前沒有可顯示的跨服節點")
+
+			remote := startServer(t, "fsmud", hostile, func(string) Options { return Options{URL: "ws://" + local.addr + Path} })
+			waitPeers(t, local, 1)
+			time.Sleep(time.Second) // 等待狀態公告
+			p.settle()
+			p.send("fsnodes")
+			var out strings.Builder
+			deadline := time.After(30 * time.Second)
+			for !strings.Contains(out.String(), "線上") {
+				select {
+				case m := <-p.got:
+					if m.Type == "mud_html" && strings.Contains(m.Payload, "onerror") {
+						t.Fatalf("raw HTML delivered: %q", m.Payload)
+					}
+					if m.Type == "mud_text" {
+						out.WriteString(m.Payload)
+					}
+				case <-deadline:
+					t.Fatalf("no listing: %q", out.String())
+				}
+			}
+			got := out.String()
+			for _, active := range []string{"$HIR$", "[領獎|", "__RAW__"} {
+				if strings.Contains(got, active) {
+					t.Errorf("active %q in %q", active, got)
+				}
+			}
+			for _, want := range []string{"#" + remote.svc.nodeID[:8], "- fsmud「", "領獎"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("missing %q in %q", want, got)
+				}
+			}
+		})
 	}
 }
