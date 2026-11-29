@@ -15,6 +15,7 @@ import (
 
 	"mudos/internal/fedlink"
 	"mudos/internal/gateway"
+	"mudos/internal/platformlink"
 	"mudos/internal/signaling"
 )
 
@@ -27,6 +28,7 @@ func main() {
 func run() error {
 	legacyHub := flag.String("hub", "none", "已停用（保留以免既有啟動指令失敗）")
 	fedOptions := fedlink.RegisterFlags(flag.CommandLine)
+	authOptions := platformlink.RegisterFlags(flag.CommandLine)
 	port := flag.String("port", "8080", "HTTP server port")
 	worldsDir := flag.String("worlds", "mudlib/worlds", "directory containing world subdirectories")
 	commonDir := flag.String("common", "mudlib/common", "common mudlib overlay directory (read-only base)")
@@ -81,6 +83,15 @@ func run() error {
 	}
 	defer fed.Stop()
 	fed.Register(mux)
+	auth, err := platformlink.Start(platformlink.Config{
+		Options: *authOptions, DefaultAccountsPath: filepath.Join(*dataDir, "platform", "accounts.json"),
+		Hub: hub, Worlds: reg.Runtimes(),
+	})
+	if err != nil {
+		return fmt.Errorf("無法啟動平台認證: %w", err)
+	}
+	defer auth.Stop()
+	auth.Register(mux)
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		signaling.HandleWS(hub, w, r)
 	})

@@ -13,20 +13,17 @@ import (
 // maxClientMessageBytes 單一 WebSocket 訊息上限（需容納網頁編輯器存檔）
 const maxClientMessageBytes = 1 << 20
 
-var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
-}
-
 type Client struct {
 	ID       string
 	Username string
 	Language string
 	WorldID  string
-	Conn     *websocket.Conn
-	Hub      *Hub
-	Send     chan Message
+	// Account 與 Token 在啟用平台認證時設定，建立後不變
+	Account Account
+	Token   string
+	Conn    *websocket.Conn
+	Hub     *Hub
+	Send    chan Message
 
 	session *worldSession // 僅限 Hub.Run() 的 goroutine 存取
 
@@ -57,6 +54,29 @@ func (c *Client) closeSend() {
 }
 
 func HandleWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
+	// 來源檢查防止其他網站以使用者的 Cookie 建立連線
+	upgrader := websocket.Upgrader{CheckOrigin: hub.checkOrigin}
+
+	var account Account
+	var token string
+	if hub.auth != nil {
+		if !hub.checkOrigin(r) {
+			http.Error(w, "origin not allowed", http.StatusForbidden)
+			return
+		}
+		cookie, err := r.Cookie(SessionCookie)
+		if err != nil {
+			http.Error(w, "login required", http.StatusUnauthorized)
+			return
+		}
+		var ok bool
+		if account, ok = hub.auth(cookie.Value); !ok {
+			http.Error(w, "login required", http.StatusUnauthorized)
+			return
+		}
+		token = cookie.Value
+	}
+
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
@@ -65,6 +85,9 @@ func HandleWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	// 1. 從 URL 查詢參數中獲取資訊
 	q := r.URL.Query()
 	username := q.Get("username")
+	if account.Name != "" {
+		username = account.Name // 已認證時忽略客戶端自稱的名稱
+	}
 	if username == "" {
 		username = "Anonymous"
 	}
@@ -83,6 +106,8 @@ func HandleWS(hub *Hub, w http.ResponseWriter, r *http.Request) {
 	client := &Client{
 		ID:       uuid.NewString(),
 		Username: username,
+		Account:  account,
+		Token:    token,
 		Language: lang,
 		WorldID:  worldID,
 		Conn:     conn,
@@ -120,6 +145,7 @@ func (c *Client) readLoop() {
 }
 
 func (c *Client) writeLoop() {
+	defer c.Conn.Close()
 	for msg := range c.Send {
 		if err := c.Conn.WriteJSON(msg); err != nil {
 			return

@@ -22,12 +22,14 @@ import (
 	"mudos/internal/fedlink"
 	"mudos/internal/gateway"
 	"mudos/internal/manifest"
+	"mudos/internal/platformlink"
 	"mudos/internal/signaling"
 )
 
 func main() {
 	legacyHub := flag.String("hub", "none", "已停用（保留以免既有啟動指令失敗）")
 	fedOptions := fedlink.RegisterFlags(flag.CommandLine)
+	authOptions := platformlink.RegisterFlags(flag.CommandLine)
 	port := flag.String("port", "8080", "HTTP server port")
 	mudlib := flag.String("mudlib", "fsmud", "mudlib directory")
 	common := flag.String("common", "", "common mudlib overlay directory (read-only base)")
@@ -126,9 +128,22 @@ func main() {
 		// 資料目錄的上一層：持久化磁碟上、但在遊戲腳本可存取範圍之外
 		defaultKey = filepath.Join(filepath.Dir(filepath.Clean(resolvedData)), "node.key")
 	}
+	worlds := []gateway.WorldRuntime{gateway.NewDriverRuntime(worldInfo, d, "")}
+	defaultAccounts := ""
+	if resolvedData != "" {
+		defaultAccounts = filepath.Join(filepath.Dir(filepath.Clean(resolvedData)), "platform", "accounts.json")
+	}
+	auth, err := platformlink.Start(platformlink.Config{
+		Options: *authOptions, DefaultAccountsPath: defaultAccounts, Hub: hub, Worlds: worlds,
+	})
+	if err != nil {
+		log.Fatalf("❌ 無法啟動平台認證: %v", err)
+	}
+	defer auth.Stop()
+	auth.Register(http.DefaultServeMux)
+
 	fed, err := fedlink.Start(fedlink.Config{
-		Options: *fedOptions, DefaultKeyPath: defaultKey, Port: *port, Hub: hub,
-		Worlds: []gateway.WorldRuntime{gateway.NewDriverRuntime(worldInfo, d, "")},
+		Options: *fedOptions, DefaultKeyPath: defaultKey, Port: *port, Hub: hub, Worlds: worlds,
 	})
 	if err != nil {
 		log.Fatalf("❌ 無法啟動跨服通訊: %v", err)

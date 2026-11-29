@@ -127,7 +127,7 @@ func CheckKeyLocation(keyPath string, roots []string) error {
 		}
 		rel, err := filepath.Rel(canonicalPath(root), key)
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("federation key %s is inside %s, where game scripts can reach it", keyPath, root)
+			return fmt.Errorf("%s is inside %s, where game scripts can reach it", keyPath, root)
 		}
 	}
 	return nil

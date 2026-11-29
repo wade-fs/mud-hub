@@ -3,6 +3,7 @@ package signaling
 import (
 	"encoding/json"
 	"log"
+	"net/http"
 	"strings"
 
 	"mudos/driver"
@@ -32,6 +33,11 @@ type Hub struct {
 	unloads         chan unloadRequest
 	closing         bool // 關機中，不再接受玩家；僅限 Run() 的 goroutine 存取
 
+	auth          Authenticator // nil 表示未啟用平台認證
+	checkOrigin   func(*http.Request) bool
+	tokenRequests chan chan []string
+	kicks         chan kickRequest
+
 	registry     gateway.WorldRegistry
 	defaultWorld gateway.WorldRuntime
 }
@@ -52,6 +58,9 @@ func NewHub(d *driver.Driver) *Hub {
 		chats:           make(chan gateway.FederationChat, 256),
 		ended:           make(chan sessionEnded, 256),
 		unloads:         make(chan unloadRequest),
+		checkOrigin:     OriginPolicy(nil),
+		tokenRequests:   make(chan chan []string),
+		kicks:           make(chan kickRequest),
 		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 		defaultWorld:    rt,
@@ -72,6 +81,9 @@ func NewGatewayHub(reg *gateway.Registry) *Hub {
 		chats:           make(chan gateway.FederationChat, 256),
 		ended:           make(chan sessionEnded, 256),
 		unloads:         make(chan unloadRequest),
+		checkOrigin:     OriginPolicy(nil),
+		tokenRequests:   make(chan chan []string),
+		kicks:           make(chan kickRequest),
 		workers:         make(map[string]*worldWorker),
 		registry:        reg,
 	}
@@ -80,6 +92,9 @@ func NewGatewayHub(reg *gateway.Registry) *Hub {
 	}
 	return h
 }
+
+// SetOriginPolicy 取代預設的同來源檢查。須在接受連線之前呼叫。
+func (h *Hub) SetOriginPolicy(check func(*http.Request) bool) { h.checkOrigin = check }
 
 func (h *Hub) bindRuntimeCallbacks(rt gateway.WorldRuntime) {
 	if rt == nil {
@@ -332,6 +347,12 @@ func (h *Hub) Run() {
 				})
 				h.sendLobbyState(client)
 			}
+
+		case reply := <-h.tokenRequests:
+			reply <- h.liveTokens()
+
+		case req := <-h.kicks:
+			h.handleKick(req)
 
 		case req := <-h.unloads:
 			h.handleUnload(req)

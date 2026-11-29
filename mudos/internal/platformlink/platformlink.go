@@ -1,0 +1,146 @@
+// Package platformlink 將平台帳號接到伺服器。cmd/mud 與 cmd/fsmud 共用。
+package platformlink
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"mudos/internal/federation"
+	"mudos/internal/gateway"
+	"mudos/internal/platform"
+	"mudos/internal/signaling"
+)
+
+// Options 是命令列選項
+type Options struct {
+	Enabled        bool
+	Accounts       string
+	Registration   bool
+	Admins         string
+	AllowedOrigins string
+}
+
+func RegisterFlags(fs *flag.FlagSet) *Options {
+	o := &Options{}
+	fs.BoolVar(&o.Enabled, "platform-auth", false, "require a platform account to play")
+	fs.StringVar(&o.Accounts, "platform-accounts", "", "platform account file (default: platform/accounts.json beside the world data)")
+	fs.BoolVar(&o.Registration, "platform-registration", true, "allow anyone to register a platform account")
+	fs.StringVar(&o.Admins, "admins", "", "comma separated admin account names; create them with platformctl")
+	fs.StringVar(&o.AllowedOrigins, "allowed-origins", "", "extra browser origins allowed besides the request host, comma separated")
+	return o
+}
+
+type Config struct {
+	Options
+	DefaultAccountsPath string
+	Hub                 *signaling.Hub
+	Worlds              []gateway.WorldRuntime
+}
+
+type Service struct {
+	platform *platform.Service
+	origin   func(*http.Request) bool
+	trigger  chan struct{}
+	cancel   context.CancelFunc
+}
+
+// 工作階段失效（過期、管理工具停用）的檢查間隔；登出等操作會立即觸發
+const sweepInterval = 10 * time.Second
+
+func splitList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// Start 套用來源檢查；啟用平台認證時另外開啟帳號服務。須在接受連線之前呼叫。
+func Start(cfg Config) (*Service, error) {
+	s := &Service{origin: signaling.OriginPolicy(splitList(cfg.AllowedOrigins)), trigger: make(chan struct{}, 1)}
+	cfg.Hub.SetOriginPolicy(s.origin)
+	if !cfg.Enabled {
+		if cfg.Admins != "" {
+			return nil, errors.New("-admins requires -platform-auth")
+		}
+		return s, nil
+	}
+
+	path := cfg.Accounts
+	if path == "" {
+		path = cfg.DefaultAccountsPath
+	}
+	if path == "" {
+		return nil, errors.New("-platform-accounts is required: there is no data directory to derive it from")
+	}
+	// 某個世界的管理者不得掌控平台帳號
+	var roots []string
+	for _, rt := range cfg.Worlds {
+		c := rt.Driver().Config
+		roots = append(roots, c.MudLibPath, c.CommonPath, c.DataPath, c.LogPath)
+	}
+	if err := federation.CheckKeyLocation(path, roots); err != nil {
+		return nil, fmt.Errorf("platform account file: %w", err)
+	}
+	store, err := platform.OpenStore(path)
+	if err != nil {
+		return nil, err
+	}
+	admins := splitList(cfg.Admins)
+	s.platform = platform.NewService(platform.Config{Store: store, Admins: admins, OpenRegistration: cfg.Registration})
+
+	existing, err := store.List()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range admins {
+		found := false
+		for _, a := range existing {
+			found = found || a.Name == name
+		}
+		if !found {
+			log.Printf("⚠️ 管理者帳號 %q 尚未建立: platformctl -accounts %s create %s", name, path, name)
+		}
+	}
+
+	cfg.Hub.RequireAuth(func(token string) (signaling.Account, bool) {
+		id, err := s.platform.Session(token)
+		return signaling.Account{ID: id.AccountID, Name: id.Name, Admin: id.Admin}, err == nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	go cfg.Hub.SweepSessions(ctx, sweepInterval, s.trigger)
+	log.Printf("🔐 平台認證已啟用（帳號檔 %s，開放註冊=%v）", path, cfg.Registration)
+	return s, nil
+}
+
+// Register 掛上認證 API；未啟用時不掛，網頁據此判斷是否需要登入
+func (s *Service) Register(mux *http.ServeMux) {
+	if s.platform == nil {
+		return
+	}
+	s.platform.RegisterHTTP(mux, platform.HTTPOptions{
+		CookieName:  signaling.SessionCookie,
+		CheckOrigin: s.origin,
+		SessionsChanged: func() {
+			select {
+			case s.trigger <- struct{}{}:
+			default:
+			}
+		},
+	})
+}
+
+func (s *Service) Stop() {
+	if s.cancel != nil {
+		s.cancel()
+	}
+}
