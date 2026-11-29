@@ -1,0 +1,83 @@
+# MudScript World 規格
+
+描述**目前已實作**的行為。修改行為時請同步更新本文件與對應測試。
+
+## 1. Manifest（`manifest.json`，格式版本 1）
+
+解析與驗證：`mudos/internal/manifest`（`cmd/mud` 與 `cmd/fsmud` 共用）。`mudlib/tools/world_utils.py` 重複同一套規則，由 `TestPythonToolRulesMatch` 比對 pattern 與版本常數。
+
+| 欄位 | v1 | 規則 |
+|---|---|---|
+| `manifest_version` | 必填 | `1`。缺少視為舊版格式：照常載入並記警告。大於支援值則拒絕 |
+| `world_id` | 必填 | `^[a-z0-9][a-z0-9_-]{0,63}$`。建立後不可變更（見第 3 節） |
+| `mudlib_id` | 選填 | 預設同 `world_id`。`^[a-z0-9][a-z0-9._-]{0,63}$` |
+| `version` | 必填 | `MAJOR.MINOR.PATCH`。目前只顯示於 `/api/worlds`，不做版本比較 |
+| `requires.driver_api` | 選填 | 世界所需的最低 Driver API。大於 `driver.APIVersion` 則拒絕載入（舊版格式同樣檢查） |
+| `source.world_id` / `repository` / `commit` | 選填 | 預留給 Repository 功能。僅解析保存；不由 `/api/worlds` 公開 |
+| `name`、`name_en`、`description`、`rating` | 選填 | `/api/worlds` 輸出 |
+| `features` | 選填 | 物件，值可為任意 JSON |
+| `i18n_overrides` | 選填 | `語系 → 鍵 → 字串` |
+| `start_room` | 選填 | 由 `common/std/login.c` 使用（`validate_world.py` 要求必填） |
+
+其他欄位（如 `exclude_cmds`、`chapters_dir`、`custom_fields`）屬於 MudLib 或工具，Gateway 忽略但不拒絕。
+
+舊版格式沿用較寬鬆的 `world_id` 規則（`^[A-Za-z0-9][A-Za-z0-9._-]*$`），缺少時使用目錄名稱。
+
+多世界模式下，不合格的世界會被略過；單一世界模式（`cmd/fsmud`）下伺服器不啟動。沒有 `manifest.json` 的 mudlib 在單一世界模式照舊可用。
+
+**新增世界**：`python3 mudlib/tools/new_world.py <world_id> --name <名稱>`，再以 `validate_world.py <world_id>` 做靜態檢查。不需修改 Gateway 程式。`validate_world.py` 不會執行世界；可玩性由 `TestTemplateWorldRegisterAndLogin` 對範本驗證。
+
+## 2. 兩種身分
+
+| | MudLib 身分 | 伺服器身分 |
+|---|---|---|
+| 意義 | 這是哪一套 MudLib | 這一台部署在跨服網路上的名稱 |
+| LPC | `system_d->query_mudlib_id()`、`query_mudlib_name()` | `query_server_id()`、`query_server_name()`、`set_server_identity(name, id)` |
+| 來源 | manifest，不可在遊戲內修改 | `/data/system.o`；未改名時沿用 MudLib 身分 |
+
+- 舊跨服模組的 `FS_MUDLIB_ID` / `FS_MUDLIB_NAME` 巨集與 P2P 節點使用**伺服器身分**（名稱沿用歷史命名）。
+- 舊版 `system.o`（只有 `mudlib_id` / `mudlib_name`）首次載入時遷移為伺服器身分。
+- 伺服器身分是自行宣告的名稱，**不是經過認證的節點身分**；後者屬 Federation 協議範圍。
+
+## 3. `world_id` 不可變
+
+世界成功啟動後，資料目錄寫入 `.world.json`（`world_id`、`mudlib_id`、世界目錄名稱、建立時間）。
+
+- 資料目錄紀錄的 `world_id` 與 manifest 不符 → 拒絕。
+- 多世界模式：同一世界目錄曾以其他 `world_id` 在同一 data 根目錄建立過資料 → 拒絕。
+- 單一世界模式只做第一項。未指定 `-data` 時路徑由 `world_id` 推導，改 ID 會得到新目錄而**偵測不到**。
+- 同時改目錄名稱與 `world_id` 偵測不到。
+- 沒有紀錄的既有資料目錄在首次成功啟動時補上。`mudlib_id` 只在建立紀錄時寫入，之後不更新、不比對。
+- 這是防止設定錯誤的檢查，**不是安全保證**：具權限的 LPC 可以改寫該檔。
+
+手動改名：停機 → 將資料目錄改名為新 ID → 修改其中 `.world.json` 的 `world_id`。
+
+## 4. Overlay 優先順序
+
+| 操作 | 順序 |
+|---|---|
+| 讀取、`file_size`、`get_dir`、`load_object`、`inherit` | World → Common → EmbeddedFS（`get_dir` 只合併磁碟層） |
+| 同上，路徑位於 `/data` 或 `/log` | DataPath / LogPath → World → Common |
+| `#include` | World → Common → EmbeddedFS（**不查** DataPath / LogPath） |
+| 寫入 | `/data` → DataPath；`/log` → LogPath；其他 → World。永不寫入 Common |
+
+- 覆寫以**整個檔案**為單位，不合併內容。
+- 位於 Common 的檔案進行 `#include` / `inherit` 時，仍先查 World 層。
+- `#include <x.h>` 先找 `/include/x.h`，再找相對路徑；`#include "x.h"` 順序相反。路徑順序優先於層順序：第一個候選路徑查完所有層，才換下一個。
+- Common 的唯讀是 Driver 寫入路徑的保證，沒有 OS 層保護。
+
+測試：`TestOverlayPrecedenceAcrossAllReadPaths`、`TestIncludeDoesNotConsultDataPath`、`driver/overlay_test.go`。
+
+## 5. 生命週期
+
+- **啟動**：`gateway.LoadWorlds` 逐一載入；單一世界失敗只略過該世界。
+- **卸載**：`Hub.UnloadWorld(ctx, id)`（僅程式內呼叫，沒有遠端或遊戲內介面）。自 Registry 移除 → 線上玩家 `DetachSession`（觸發 `net_dead`）並回大廳 → 結束該世界 worker → `Driver.Stop`。停止後的 instance 不重用；目前沒有執行期重新載入，需重啟程序。
+- **關機**：收到 SIGINT / SIGTERM 後停止接受連線，對所有世界執行上述流程，上限 20 秒；第二次訊號立即結束。
+- **玩家進度是否保存取決於 MudLib 的 `net_dead`**。
+- 卡住的世界（例如巢狀迴圈）逾時後放棄：其排程停止，但尚未處理的玩家可能沒有存檔。
+- 例外：單一世界模式的 LPC `shutdown()` 仍直接結束程序，**不經過**上述存檔流程。多世界模式會拒絕 `shutdown()`。
+- 卸載啟動時第一個世界（遠端 Hub 模式下 P2P 節點使用它的身分）不會重建節點。
+
+## 6. 隔離限制
+
+所有世界位於同一 OS 程序：沒有記憶體或 CPU 配額，也不是 sandbox。詳見 `docs/phase1-multiworld-review.md` 4.2。
