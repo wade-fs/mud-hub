@@ -23,6 +23,8 @@ const usage = `用法: worldctl <指令> [選項]
 指令:
   check  <目錄>                         檢查世界目錄是否符合匯入規則
   deploy -id <新ID> -ref <ref> <儲存庫>  從儲存庫建立新的衍生世界
+  status <ID>                           顯示來源、commit 與部署後的本機修改
+  update -ref <ref> <ID>                更新到同一來源的另一版本（請先停止伺服器）
 選項:
   -worlds <目錄>    伺服器的世界目錄 (預設 mudlib/worlds)
   -data <目錄>      伺服器的資料根目錄 (預設 data)
@@ -114,6 +116,37 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		}
 		defer plan.Close()
 		return apply(plan, o, in, out, "部署完成。重新啟動伺服器後生效。")
+	case "status":
+		if err := need(len(o.args) == 1); err != nil {
+			return err
+		}
+		r, changes, err := o.deployer.Status(o.args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "世界 ID : %s\n來源    : %s (%s)\ncommit  : %s\n部署時間: %s\n", r.WorldID, r.SourceID, r.Repository, r.Commit, r.DeployedAt.Local().Format(time.DateTime))
+		if changes.Empty() {
+			fmt.Fprintln(out, "本機修改: 無")
+		}
+		for _, group := range []struct {
+			label string
+			files []string
+		}{{"新增", changes.Added}, {"修改", changes.Modified}, {"刪除", changes.Deleted}} {
+			for _, name := range group.files {
+				fmt.Fprintf(out, "%s: %q\n", group.label, name)
+			}
+		}
+		return nil
+	case "update":
+		if err := need(len(o.args) == 1 && o.request.Ref != "" && o.id == "" && o.request.Subdir == ""); err != nil {
+			return err
+		}
+		plan, err := o.deployer.PrepareUpdate(ctx, o.args[0], o.request.Ref)
+		if err != nil {
+			return err
+		}
+		defer plan.Close()
+		return apply(plan, o, in, out, "更新完成，舊版本保留在世界目錄下的 .backups/。重新啟動伺服器後生效。")
 	default:
 		return fmt.Errorf("未知指令 %q\n%s", command, usage)
 	}

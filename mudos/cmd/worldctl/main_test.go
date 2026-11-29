@@ -94,3 +94,34 @@ func TestDeployNeedsConfirmation(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusAndUpdateCommands(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.ctl("", "deploy", f.repo, "-id", "story-a", "-ref", "main", "-yes"); err != nil {
+		t.Fatal(err)
+	}
+	f.write("master.c", "// v2")
+	f.commit()
+	if out, err := f.ctl("", "status", "story-a"); err != nil || !strings.Contains(out, "本機修改: 無") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if _, err := f.ctl("no\n", "update", "story-a", "-ref", "main"); err == nil {
+		t.Fatal("updated without confirmation")
+	}
+	master := filepath.Join(f.worlds, "story-a", "master.c")
+	if got, _ := os.ReadFile(master); string(got) != "// v1" {
+		t.Fatalf("changed: %q", got)
+	}
+	if _, err := f.ctl("yes\n", "update", "story-a", "-ref", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(master); string(got) != "// v2" {
+		t.Fatalf("not updated: %q", got)
+	}
+	if err := os.WriteFile(master, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := f.ctl("", "status", "story-a"); !strings.Contains(out, `修改: "master.c"`) {
+		t.Errorf("status: %q", out)
+	}
+}
