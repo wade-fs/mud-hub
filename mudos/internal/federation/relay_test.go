@@ -368,7 +368,12 @@ func TestRelayAllowlist(t *testing.T) {
 			break
 		}
 	}
-	if h.relay.NodeCount() > 1 {
-		t.Errorf("nodes = %d", h.relay.NodeCount())
+	// 客戶端看到連線關閉時，Hub 可能尚未將節點移出清單
+	deadline := time.Now().Add(5 * time.Second)
+	for h.relay.NodeCount() != 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("nodes = %d, want only the hub's own", h.relay.NodeCount())
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
