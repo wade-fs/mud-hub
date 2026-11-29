@@ -55,6 +55,9 @@ type peer struct {
 }
 
 // maxPeerWorlds 限制單一節點可公告的世界數
+// maxPeers 限制記住的節點數。Hub 的節點上限較低，超出代表 Hub 行為異常。
+const maxPeers = 256
+
 const maxPeerWorlds = 32
 
 // maxReportedOnline 是接受的線上人數上限（對方自行宣告）
@@ -299,6 +302,11 @@ func (c *Client) control(env Envelope) {
 	switch env.Type {
 	case TypeNodeOnline:
 		// 公鑰必須與宣稱的 ID 相符
+		_, known := c.peers[p.NodeID]
+		if !known && len(c.peers) >= maxPeers {
+			log.Printf("⚠️ federation: 節點清單已達上限 %d，忽略新節點", maxPeers)
+			return
+		}
 		if len(p.PublicKey) == ed25519.PublicKeySize && NodeID(p.PublicKey) == p.NodeID {
 			c.peers[p.NodeID] = peer{key: p.PublicKey, name: CleanText(p.Name, MaxNameRunes), worlds: map[string]string{}, online: map[string]int{}}
 			c.scheduleAnnounce()

@@ -54,12 +54,6 @@ type Service struct {
 	client *federation.Client
 }
 
-// 遠端聊天送進世界的總速率上限（各節點在 Hub 另有個別限制）
-const (
-	inboundPerSecond = 20
-	inboundBurst     = 60
-)
-
 // Start 依選項啟動 Hub 與節點，並讓各世界的 federation_chat 可用
 func Start(cfg Config) (*Service, error) {
 	s := &Service{}
@@ -136,11 +130,11 @@ func (s *Service) connect(cfg Config) error {
 		return out
 	}
 
-	limit := federation.NewRateLimiter(inboundPerSecond, inboundBurst)
+	limit := newInboundLimiter()
 	s.client, err = federation.NewClient(federation.ClientConfig{
 		Identity: identity, URL: url, HubID: hubID, Name: name, Worlds: worlds, Status: status,
 		Handler: func(in federation.Inbound) {
-			if chat, ok := toChat(in); ok && limit.Allow(time.Now()) {
+			if chat, ok := toChat(in); ok && limit.allow(chat.NodeID, time.Now()) {
 				cfg.Hub.DeliverFederationChat(chat)
 			}
 		},
