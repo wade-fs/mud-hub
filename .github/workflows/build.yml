@@ -5,71 +5,52 @@ on:
     tags: [ 'v*' ]
   workflow_dispatch:
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 jobs:
   build:
     name: Build MudHub
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    
+
     steps:
     - name: Check out code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Set up Go
-      uses: actions/setup-go@v5
+      uses: actions/setup-go@v7
       with:
-        go-version: '1.26.2'
-        cache: false
+        go-version-file: mudos/go.mod
+        cache-dependency-path: mudos/go.sum
 
-    - name: Install Windows Cross-Compiler
+    - name: Run Go tests
+      run: make test-go
+
+    - name: Run MudHub core tests
+      run: make test-driver
+
+    - name: Build and package
       run: |
-        sudo apt-get update
-        sudo apt-get install -y gcc-mingw-w64
+        # 標籤建置用標籤名稱，手動執行用 commit 短碼
+        if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+          make dist DIST_VERSION="$GITHUB_REF_NAME"
+        else
+          make dist
+        fi
 
-    - name: Run MudHub Core Tests
-      run: |
-        go mod tidy
-        make test-driver
-
-    - name: Build All Targets
-      run: |
-        # 使用 Makefile 編譯所有版本
-        make fsmud fsmud.exe fs fs.exe mud-universal mud-universal.exe mudhub mudhub.exe
-
-    - name: Package Binaries
-      run: |
-        # 取得 Tag 名稱
-        TAG_NAME=${GITHUB_REF#refs/tags/}
-        if [ "$TAG_NAME" = "$GITHUB_REF" ]; then TAG_NAME="latest"; fi
-        
-        # 打包 Linux 版本 (.tar.gz)
-        tar -czf mudhub-linux-${TAG_NAME}.tar.gz -C bin fsmud fs mud-universal mudhub
-        
-        # 打包 Windows 版本 (.zip)
-        cd bin
-        zip ../mudhub-windows-${TAG_NAME}.zip fsmud.exe fs.exe mud-universal.exe mudhub.exe
-        cd ..
-
-    - name: Upload Artifacts
-      uses: actions/upload-artifact@v4
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v7
       with:
-        name: mudhub-binaries
+        name: mudhub-packages
         path: |
-          mudhub-linux-*.tar.gz
-          mudhub-windows-*.zip
+          dist/*.tar.gz
+          dist/*.zip
+        if-no-files-found: error
 
-    - name: Create Release
-      if: startsWith(github.ref, 'refs/tags/v')
-      uses: softprops/action-gh-release@v2
+    - name: Create release
+      if: github.ref_type == 'tag'
+      uses: softprops/action-gh-release@v3
       with:
         files: |
-          mudhub-linux-*.tar.gz
-          mudhub-windows-*.zip
-        draft: false
-        prerelease: false
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          dist/*.tar.gz
+          dist/*.zip
+        fail_on_unmatched_files: true

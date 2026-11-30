@@ -33,16 +33,18 @@ MudHub is a high-performance MUD (Multi-User Dungeon) engine implemented in Go, 
 
 ### 📦 Compilation & Build Options
 
-MudHub supports multiple build targets to balance portability and binary size. All builds use a unified entry point but different embedded assets via build tags.
+The binaries embed no assets; they need `mudlib/` and `web/` on disk at run time.
 
-| Target | Description | Binary Name | Size (approx) |
-| :--- | :--- | :--- | :--- |
-| `make fsmud` | **Modern MUD**: Optimized for the `fsmud/` mudlib. | `fsmud` | ~12MB |
-| `make fs` | **Legacy MUD**: Optimized for the legacy `fs/` mudlib. | `fs` | ~40MB |
-| `make universal` | **All-in-One**: Includes BOTH `fsmud` and `fs`. | `mud-universal` | ~41MB |
-| `make mudhub` | **Pure Driver**: No embedded assets (disk files only). | `mudhub` | ~11MB |
+| Target | Description | Binary Name |
+| :--- | :--- | :--- |
+| `make mud` | **Multi-world gateway**: serves every world under `mudlib/worlds/` from one process. | `mud` |
+| `make mudhub` | **Single-world server**: pick the world with `-mudlib`. | `mudhub` |
+| `make platformctl` | Platform account administration tool. | `platformctl` |
+| `make worldctl` | World package management tool. | `worldctl` |
 
-**Windows Support**: Use `.exe` suffix (e.g., `make fsmud.exe`).
+**Windows Support**: add the `.exe` suffix (e.g. `make mud.exe`). MinGW is not required.
+
+**Release packages**: `make dist` produces Linux (`.tar.gz`) and Windows (`.zip`) archives with the binaries, `web/` and the world content. Extract one and run `./bin/mud` from its directory. GitHub Actions creates a release with the same command when a `v*` tag is pushed.
 
 ### 🎮 Running the Server
 

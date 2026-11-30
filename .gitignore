@@ -72,3 +72,4 @@ node.key
 .staging/
 .backups/
 .worldctl.lock
+dist/

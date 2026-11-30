@@ -20,15 +20,25 @@ GO_EXE := $(shell if [ -f $(GOROOT)/bin/go ]; then echo $(GOROOT)/bin/go; else e
 
 # 環境變數配置 (移除強制 GOROOT 以相容 CI)
 GO_FLAGS := -ldflags="-s -w"
-COMMON_ENV := CGO_CFLAGS="-Wno-return-local-addr"
-ENVW := $(COMMON_ENV) CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC="x86_64-w64-mingw32-gcc -fno-stack-protector -D_FORTIFY_SOURCE=0 -lssp"
+# 沒有套件使用 cgo：產生靜態執行檔，Windows 版可直接交叉編譯
+COMMON_ENV := CGO_ENABLED=0
+ENVW := $(COMMON_ENV) GOOS=windows GOARCH=amd64
+
+# 核心測試使用的埠號（避開 run-mud 的 8080）
+TEST_PORT ?= 18080
+
+# 發行包內容：執行檔不內嵌資源，需附上網頁與世界。各世界的 chapters/ 是小說，只納入版控
+DIST_DIR ?= $(TOP)/dist
+DIST_VERSION ?= $(COMMIT)
+DIST_CMDS := mud mudhub platformctl worldctl
+DIST_CONTENT := web mudlib/common mudlib/worlds/forgotten-space mudlib/worlds/fsmud LICENSE README.md README.zh-TW.md
 
 K8S_DOCKER_IMAGE ?= wadefs/mud-hub:latest
 K8S_DOCKERFILE ?= Dockerfile.mud
 K8S_DIR ?= $(HOME)/src/Simba/k8s
 K8S_MANIFEST ?= tenants/wade/mud.yaml
 
-.PHONY: all clean clean-txt test test-go test-driver test-fs test-fsmud fsmud fsmud.exe mud mud.exe mudhub mudhub.exe run-mud run-fs push push-github k8s-build k8s-push k8s log
+.PHONY: all clean clean-txt test test-go test-driver test-fs test-fsmud fsmud fsmud.exe mud mud.exe mudhub mudhub.exe platformctl platformctl.exe worldctl worldctl.exe dist run-mud run-fs push push-github k8s-build k8s-push k8s log
 
 all: mud mud.exe mudhub mudhub.exe fsmud fsmud.exe
 
@@ -93,6 +103,33 @@ mud.exe: $(OUT)
 	@cd mudos && $(GO_EXE) mod tidy && $(ENVW) $(GO_EXE) build $(GO_FLAGS) -o $(OUT)/$@ ./cmd/mud
 	@ls -l $(OUT)/$@
 
+# 管理工具
+platformctl worldctl: $(OUT)
+	@echo "🔨 Building $@ (Linux)..."
+	@cd mudos && $(COMMON_ENV) $(GO_EXE) build $(GO_FLAGS) -o $(OUT)/$@ ./cmd/$@
+	@ls -l $(OUT)/$@
+
+platformctl.exe worldctl.exe: $(OUT)
+	@echo "🔨 Building $@ (Windows)..."
+	@cd mudos && $(ENVW) $(GO_EXE) build $(GO_FLAGS) -o $(OUT)/$@ ./cmd/$(basename $@)
+	@ls -l $(OUT)/$@
+
+# 打包 Linux (.tar.gz) 與 Windows (.zip) 發行檔；網頁與世界內容取自 HEAD
+dist: $(DIST_CMDS) $(addsuffix .exe,$(DIST_CMDS))
+	@rm -rf $(DIST_DIR)
+	@set -e; for os in linux windows; do \
+	  name=mudhub-$$os-$(DIST_VERSION); stage=$(DIST_DIR)/$$name; \
+	  mkdir -p $$stage/bin; \
+	  git archive -o $(DIST_DIR)/content.tar HEAD -- $(DIST_CONTENT) ':(exclude,glob)mudlib/worlds/*/chapters/**'; \
+	  tar -xf $(DIST_DIR)/content.tar -C $$stage; rm $(DIST_DIR)/content.tar; \
+	  ext=; if [ $$os = windows ]; then ext=.exe; fi; \
+	  for c in $(DIST_CMDS); do cp $(OUT)/$$c$$ext $$stage/bin/; done; \
+	  if [ $$os = windows ]; then (cd $(DIST_DIR) && zip -qr $$name.zip $$name); \
+	  else tar -czf $(DIST_DIR)/$$name.tar.gz -C $(DIST_DIR) $$name; fi; \
+	  rm -rf $$stage; \
+	done
+	@ls -l $(DIST_DIR)
+
 # 執行測試
 test-go:
 	@echo "🧪 Running MudOS Go unit & gateway tests..."
@@ -100,7 +137,8 @@ test-go:
 
 test-driver: mudhub
 	@echo "🧪 Running MudHub Core Tests on driver in isolation..."
-	@MUD_TEST_MODE=1 $(OUT)/mudhub -platform-auth=false -mudlib testlib -master master.c --hub none 2>&1 | tee test-driver.txt
+	@MUD_TEST_MODE=1 $(OUT)/mudhub -platform-auth=false -mudlib testlib -master master.c --hub none --port $(TEST_PORT) > test-driver.txt 2>&1; \
+	 rc=$$?; cat test-driver.txt; exit $$rc
 
 test: test-driver
 
@@ -130,4 +168,4 @@ log:
 	@mkdir -p log
 
 clean:
-	@rm -rf *.log *txt $(OUT)/*
+	@rm -rf *.log *txt $(OUT)/* $(DIST_DIR)

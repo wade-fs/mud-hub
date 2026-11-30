@@ -24,16 +24,18 @@ MudHub 是一個基於 Go 語言實作的高效能 MUD (Multi-User Dungeon) 引�
 
 ### 📦 編譯與版本選項
 
-MudHub 支援多種編譯目標，以平衡便攜性與執行檔體積。所有版本均使用統一的進入點，但透過 Build Tags 嵌入不同的 Mudlib 資源。
+執行檔不內嵌任何資源，執行時需要磁碟上的 `mudlib/` 與 `web/`。
 
-| 目標 | 說明 | 執行檔名稱 | 體積 (約略) |
-| :--- | :--- | :--- | :--- |
-| `make fsmud` | **現代 MUD 版**：針對 `fsmud/` 最佳化。 | `fsmud` | ~12MB |
-| `make fs` | **傳統 FS 版**：針對 legacy `fs/` 最佳化。 | `fs` | ~40MB |
-| `make universal` | **全能旗艦版**：同時內嵌 `fsmud` 與 `fs`。 | `mud-universal` | ~41MB |
-| `make mudhub` | **純淨驅動版**：不內嵌資源，僅讀取磁碟檔案。 | `mudhub` | ~11MB |
+| 目標 | 說明 | 執行檔名稱 |
+| :--- | :--- | :--- |
+| `make mud` | **多世界 Gateway**：一個程序提供 `mudlib/worlds/` 下的所有世界。 | `mud` |
+| `make mudhub` | **單一世界伺服器**：以 `-mudlib` 指定世界。 | `mudhub` |
+| `make platformctl` | 平台帳號管理工具。 | `platformctl` |
+| `make worldctl` | 世界套件管理工具。 | `worldctl` |
 
-**Windows 支援**：請加上 `.exe` 尾碼（例如 `make fsmud.exe`）。
+**Windows 支援**：請加上 `.exe` 尾碼（例如 `make mud.exe`），不需要 MinGW。
+
+**發行包**：`make dist` 產生 Linux (`.tar.gz`) 與 Windows (`.zip`) 壓縮檔，內含執行檔、`web/` 與世界內容。解壓後在該目錄執行 `./bin/mud`。GitHub Actions 在推送 `v*` 標籤時以相同指令建立 Release。
 
 ### 🎮 啟動伺服器
 
