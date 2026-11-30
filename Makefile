@@ -31,14 +31,14 @@ TEST_PORT ?= 18080
 DIST_DIR ?= $(TOP)/dist
 DIST_VERSION ?= $(COMMIT)
 DIST_CMDS := mud mudhub platformctl worldctl
-DIST_CONTENT := web mudlib/common mudlib/worlds/forgotten-space mudlib/worlds/formosa-saga LICENSE README.md README.zh-TW.md
+DIST_CONTENT := web mudlib/common mudlib/worlds LICENSE README.md README.zh-TW.md
 
 K8S_DOCKER_IMAGE ?= wadefs/mud-hub:latest
 K8S_DOCKERFILE ?= Dockerfile.mud
 K8S_DIR ?= $(HOME)/src/Simba/k8s
 K8S_MANIFEST ?= tenants/wade/mud.yaml
 
-.PHONY: all clean clean-txt test test-go test-driver test-fs fsmud fsmud.exe mud mud.exe mudhub mudhub.exe platformctl platformctl.exe worldctl worldctl.exe dist run-mud run-fs push push-github k8s-build k8s-push k8s log
+.PHONY: all clean clean-txt test test-go test-driver test-worlds test-fs fsmud fsmud.exe mud mud.exe mudhub mudhub.exe platformctl platformctl.exe worldctl worldctl.exe dist run-mud run-fs push push-github k8s-build k8s-push k8s log
 
 all: mud mud.exe mudhub mudhub.exe fsmud fsmud.exe
 
@@ -120,7 +120,7 @@ dist: $(DIST_CMDS) $(addsuffix .exe,$(DIST_CMDS))
 	@set -e; for os in linux windows; do \
 	  name=mudhub-$$os-$(DIST_VERSION); stage=$(DIST_DIR)/$$name; \
 	  mkdir -p $$stage/bin; \
-	  git archive -o $(DIST_DIR)/content.tar HEAD -- $(DIST_CONTENT) ':(exclude,glob)mudlib/worlds/*/chapters/**'; \
+	  git archive -o $(DIST_DIR)/content.tar HEAD -- $(DIST_CONTENT) ':(exclude,glob)mudlib/worlds/*/chapters/**' ':(exclude,glob)mudlib/worlds/_*/**'; \
 	  tar -xf $(DIST_DIR)/content.tar -C $$stage; rm $(DIST_DIR)/content.tar; \
 	  ext=; if [ $$os = windows ]; then ext=.exe; fi; \
 	  for c in $(DIST_CMDS); do cp $(OUT)/$$c$$ext $$stage/bin/; done; \
@@ -141,6 +141,10 @@ test-driver: mudhub
 	 rc=$$?; cat test-driver.txt; exit $$rc
 
 test: test-driver
+
+# 各世界的靜態檢查與 LPC 測試（自動找出 mudlib/worlds/ 下的世界）
+test-worlds: mudhub
+	@TEST_PORT=$(TEST_PORT) bash scripts/test-worlds.sh
 
 # 正常執行伺服器
 run-mud: log

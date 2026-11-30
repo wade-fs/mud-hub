@@ -99,7 +99,7 @@ void clear_footprints() {
 
 // 🚀 新增：清理編輯鎖定
 void cleanup_editor() {
-    object ide_d = find_object("/daemon/ide_d.c");
+    object ide_d = find_object("/secure/ide_d.c");
     if (ide_d) {
         ide_d->release_all_locks(this_object());
     }

@@ -167,6 +167,16 @@ int run_tests() {
     assert_true(file_size("/data/user/smoke_tester.o") > 0, "玩家存檔寫入世界層 /data/user/");
     rm("/data/user/smoke_tester.o");
 
+    // 8. 離線與關閉編輯器要釋放 Web IDE 的檔案鎖
+    object ide_d = load_object("/secure/ide_d.c");
+    assert_true(objectp(ide_d), "ide_d 可載入");
+    if (ide_d) {
+        ide_d->request_lock("/tests/lock_probe.c", player);
+        assert_true(ide_d->query_lock("/tests/lock_probe.c") == player, "取得檔案鎖");
+        player->cleanup_editor();
+        assert_true(!ide_d->query_lock("/tests/lock_probe.c"), "cleanup_editor 釋放檔案鎖");
+    }
+
     if (guide) destruct(guide);
     if (badge) destruct(badge);
     destruct(player);

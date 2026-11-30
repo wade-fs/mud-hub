@@ -18,6 +18,9 @@ RUN make mud
 # 平台帳號管理工具（建立管理者帳號用，見 docs/platform-accounts.md）
 RUN cd mudos && CGO_ENABLED=0 go build -o ../bin/platformctl ./cmd/platformctl
 
+# 映像包含 mudlib/worlds/ 下的所有世界；範本（_ 開頭）與 worldctl 的暫存、備份除外
+RUN rm -rf mudlib/worlds/_* mudlib/worlds/.[!.]*
+
 # 2. Final Stage (符合 k8s mud.yaml: non-root 10001、readOnlyRootFilesystem、port 7860)
 FROM alpine:latest
 
@@ -30,8 +33,7 @@ RUN apk add --no-cache libc6-compat ca-certificates
 COPY --from=builder /app/bin/mud /app/bin/mud
 COPY --from=builder /app/bin/platformctl /app/bin/platformctl
 COPY --from=builder /app/web /app/web
-COPY --from=builder /app/mudlib/worlds/forgotten-space /app/mudlib/worlds/forgotten-space
-COPY --from=builder /app/mudlib/worlds/formosa-saga /app/mudlib/worlds/formosa-saga
+COPY --from=builder /app/mudlib/worlds /app/mudlib/worlds
 COPY --from=builder /app/mudlib/common /app/mudlib/common
 
 ARG MUD_COMMIT=dev

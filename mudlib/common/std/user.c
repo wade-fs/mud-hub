@@ -73,6 +73,12 @@ void set_guild(string v)  { guild = v; }
 string query_guild()      { return guild; }
 int  query_bank()         { return bank_balance; }
 void set_bank(int v)      { bank_balance = v; }
+void set_in_edit(string path) { in_edit = path; }
+// 關閉編輯器、離線時呼叫：釋放 Web IDE 的檔案鎖
+void cleanup_editor() {
+    object ide_d = find_object("/secure/ide_d.c");
+    if (ide_d) ide_d->release_all_locks(this_object());
+}
 string query_cwd()        { return cwd ? cwd : "/"; }
 void set_cwd(string v)    { cwd = v; }
 string query_last_location()        { return last_location; }
@@ -194,6 +200,7 @@ void write_prompt() {
 }
 
 void net_dead() {
+    cleanup_editor();
     do_save();
     destruct(this_object());
 }

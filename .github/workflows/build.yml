@@ -28,6 +28,9 @@ jobs:
     - name: Run MudHub core tests
       run: make test-driver
 
+    - name: Run world tests
+      run: make test-worlds
+
     - name: Build and package
       run: |
         # 標籤建置用標籤名稱，手動執行用 commit 短碼

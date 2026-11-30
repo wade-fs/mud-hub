@@ -27,23 +27,14 @@ make mud            # 多世界 gateway → bin/mud
 make mudhub         # 單一世界 → bin/mudhub
 make test-go        # Go 測試（含 -race）
 make test-driver    # 引擎核心 LPC 測試（make test 相同），預設埠 18080
+make test-worlds    # 所有世界的靜態檢查與 LPC 測試
 make run-mud        # 本機啟動，http://localhost:8080
 make dist           # Linux / Windows 發行檔；內容取自 HEAD
 ```
 
-- 改 Go 或 `mudlib/common/` 後，跑 `make test-go` 和 `make test-driver`。
-- `make test-*` **不含各世界的 LPC 測試**。改世界或 `common` 時另外跑（用空的資料目錄，與正式環境一致）：
-
-```bash
-make mudhub
-tmp=$(mktemp -d)
-W=formosa-saga   # 或 forgotten-space
-MUD_TEST_MODE=1 ./bin/mudhub -platform-auth=false -common mudlib/common \
-  -mudlib mudlib/worlds/$W -data "$tmp" -master master.c --hub none --port 18091
-```
-
+- 改 Go 或 `mudlib/common/` 後，跑 `make test-go`、`make test-driver` 和 `make test-worlds`。只改世界時跑 `make test-worlds`，或 `scripts/test-worlds.sh <id>`（先 `make mudhub`）。
+- 世界專屬檢查放在 `mudlib/worlds/<id>/tests/check.sh`。
 - 世界工具：`python3 mudlib/tools/validate_world.py <id>`，`audit_schema_usage.py`、`traceability_audit.py` 用法相同。
-- `_template` 的 `world_id` 不符合 manifest 規則，不能直接啟動。要用 `new_world.py` 建立新世界後再測。
 - 測試不要用 8080 埠，使用者的伺服器可能正在執行，不要關閉它。
 - 判斷測試結果要看指令的結束碼。接 `| tee` 會蓋掉失敗狀態。
 
@@ -52,8 +43,13 @@ MUD_TEST_MODE=1 ./bin/mudhub -platform-auth=false -common mudlib/common \
 - **`make k8s` 等於直接上線。** 它會推送 `wadefs/mud-hub` 映像並向 `1li/k8s` 發 PR；只改 `tenants/wade/` 的 PR 通過檢查後會自動合併。執行前要先得到使用者同意。
 - 唯一入口是 `https://mud.1li.tw`。限制：非 root、唯讀根檔案系統、一個 PVC 掛在 `/app/data`、記憶體上限 512Mi。
 - 部署用的 repo 在 `~/src/Simba/k8s`（`K8S_DIR`）。`origin` 的 fetch 是 `1li/k8s`，push 是 `wade/k8s`。**remote URL 內含憑證，輸出時要遮蔽。**
-- `Dockerfile.mud`、`Dockerfile.forgotten-space` 用 sed 比對 `web/index.html` 的 `<title>` 全文。改標題時要一起改。
+- `Dockerfile.mud` 用 sed 比對 `web/index.html` 的 `<title>` 全文。改標題時要一起改。
 - GitHub Actions（`.github/workflows/build.yml`）只在推送 `v*` 標籤或手動執行時觸發；推標籤會建立公開 Release。
+
+## 瀏覽器線上編輯（Web IDE）
+
+- 管理者在遊戲內用 `edit <路徑>` 開啟。指令、`ide_d`（檔案鎖）在 `mudlib/common`；關閉編輯器與離線都靠 `user.c` 的 `cleanup_editor()` 解鎖，覆寫 `user.c` 時要保留。
+- 存檔寫入世界目錄。**正式環境是唯讀根檔案系統，目前無法存檔**；只在本機可用。
 
 ## 內容與版控規則
 
@@ -64,6 +60,8 @@ MUD_TEST_MODE=1 ./bin/mudhub -platform-auth=false -common mudlib/common \
 
 ## 程式慣例
 
+- `mudlib/worlds/` 下不以 `_`、`.` 開頭的目錄都會打包上線。
+- 兩個世界相同、且只依賴 `common` 的程式放在 `mudlib/common`，不要在各世界各放一份。
 - 遊戲讀取的靜態檔放在 `mudlib/worlds/<id>/data/`，不要放頂層 `data/`（那裡是本機執行資料，映像與發行檔不打包）。
 - 側欄面板與世界主題的規則見 `docs/world-spec.md`：`features` 只有明確設為 `false` 才隱藏面板；主題放 `web/theme/`。
 - 房間覆寫 `look_room()` 時要呼叫 `::look_room()`，或自行推送場景資料，否則側欄不會更新。

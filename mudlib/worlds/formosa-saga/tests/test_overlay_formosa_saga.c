@@ -35,6 +35,15 @@ void run_tests(object me) {
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 formosa-saga 的 cmd_inventory.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["drop"], "drop 應保留 formosa-saga 的 cmd_inventory.c");
 
+    // 離線清理要釋放 Web IDE 的檔案鎖（鎖由 /secure/ide_d 管理）
+    object ide_d = load_object("/secure/ide_d.c");
+    object editor = clone_object("/std/user.c");
+    ide_d->request_lock("/tests/lock_probe.c", editor);
+    assert_true(ide_d->query_lock("/tests/lock_probe.c") == editor, "應取得檔案鎖");
+    editor->cleanup_editor();
+    assert_true(!ide_d->query_lock("/tests/lock_probe.c"), "cleanup_editor 應釋放檔案鎖");
+    destruct(editor);
+
     // 4. schema_d 載入 源流福爾摩沙幣制、等級與屬性公式
     object sd = load_object(SCHEMA_D);
     assert_true(objectp(sd), "共用 /daemon/schema_d.c 應成功載入");

@@ -25,7 +25,11 @@
 
 多世界模式下，不合格的世界會被略過；單一世界模式（`cmd/fsmud`）下伺服器不啟動。沒有 `manifest.json` 的 mudlib 在單一世界模式照舊可用。
 
-**新增世界**：`python3 mudlib/tools/new_world.py <world_id> --name <名稱>`，再以 `validate_world.py <world_id>` 做靜態檢查。不需修改 Gateway 程式。`validate_world.py` 不會執行世界；可玩性由 `TestTemplateWorldRegisterAndLogin` 對範本驗證。
+**新增世界**：`python3 mudlib/tools/new_world.py <world_id> --name <名稱>`，再執行 `make test-worlds`。不需修改 Gateway 程式、建置設定或 CI。
+
+`mudlib/worlds/` 下不以 `_`、`.` 開頭的目錄**都會打包**進正式映像與發行檔（`chapters/` 除外），未完成的世界不要放在這裡提交或部署。
+
+`make test-worlds`（`scripts/test-worlds.sh`，CI 也會執行）對每個世界跑 `validate_world.py`、`audit_schema_usage.py`、`traceability_audit.py` 與使用空資料目錄的 LPC 測試。世界若有專屬檢查，放在 `tests/check.sh`，會一併執行。
 
 ### 網頁面板
 
@@ -70,7 +74,15 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 - 沒有紀錄的既有資料目錄在首次成功啟動時補上。`mudlib_id` 只在建立紀錄時寫入，之後不更新、不比對。
 - 這是防止設定錯誤的檢查，**不是安全保證**：具權限的 LPC 可以改寫該檔。
 
-手動改名：停機 → 將資料目錄改名為新 ID → 修改其中 `.world.json` 的 `world_id`。
+手動改名（要保留角色時）：
+
+1. 停機並備份整個 data 根目錄。
+2. 世界目錄與 manifest 的 `world_id` 一起改為新 ID（`validate_world.py` 要求兩者相同）。
+3. 將資料目錄改名為新 ID，修改其中 `.world.json` 的 `world_id`。
+4. 使用平台帳號時，修改 `platform/accounts.json`：每個帳號 `characters` 內的舊 `world_id` 鍵改為新 ID。漏掉這步，角色存檔仍在，但帳號找不到角色。
+5. 改引用舊名稱的測試與文件。
+
+第 4 步沒有工具支援，也沒有實測過整套流程。不需保留角色時只做第 2、5 步。
 
 ## 4. Overlay 優先順序
 

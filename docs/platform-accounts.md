@@ -81,4 +81,3 @@
 - **來源檢查一律啟用**，與 `-platform-auth` 無關。反向代理若改寫 `Host`，瀏覽器連線會收到 403，需設定 `-allowed-origins`。
 - 公開部署需要 TLS；代理需傳遞 `X-Forwarded-Proto`，Cookie 才會帶 `Secure`。此標頭僅用於決定 `Secure` 屬性。
 - 帳號檔要放在持久化磁碟上（容器為 `/app/data` volume）。
-- `Dockerfile.forgotten-space` 沿用預設值（啟用）。要有管理者，需在 `CMD` 加上 `-admins` 並用映像內的 `platformctl` 建立帳號。
