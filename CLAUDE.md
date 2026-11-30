@@ -76,4 +76,5 @@ make dist           # Linux / Windows 發行檔；內容取自 HEAD
 ## 文件
 
 `docs/world-spec.md`、`docs/platform-accounts.md`、`docs/federation.md`、`docs/repository.md` 描述現行行為。
+玩家上傳世界的設計、階段與安全規則在 `docs/world-publishing.md`。瀏覽器線上編輯（Web IDE）已決定不再發展。
 `docs/phase1`–`phase6` 是各階段的方案與實作紀錄。`GEMINI.md` 的路徑與指令已過時，以本檔為準。

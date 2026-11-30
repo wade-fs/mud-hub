@@ -92,6 +92,23 @@ type snapshot struct {
 	commit  string
 	entries []entry
 	blobs   map[string]string // path → object id
+	// command 建立讀取物件用的 git 指令；nil 時使用主機環境
+	command func(context.Context, ...string) *exec.Cmd
+}
+
+// treeMode 將 git 的檔案模式轉為 checkEntries 使用的類型
+func treeMode(mode string) fs.FileMode {
+	switch mode {
+	case "100644", "100664":
+		return 0o644
+	case "100755":
+		return 0o755
+	case "120000":
+		return fs.ModeSymlink
+	case "160000":
+		return fs.ModeIrregular
+	}
+	return fs.ModeDevice
 }
 
 // fetch 取得儲存庫並列出 ref 所指 commit（的 subdir 子目錄）中的檔案。
@@ -131,19 +148,7 @@ func fetch(ctx context.Context, repo, ref, subdir, workDir string) (*snapshot, e
 		if !ok || len(fields) != 4 {
 			return nil, fmt.Errorf("無法解析 git 輸出 %q", line)
 		}
-		e := entry{path: name}
-		switch fields[0] {
-		case "100644", "100664":
-			e.mode = 0o644
-		case "100755":
-			e.mode = 0o755
-		case "120000":
-			e.mode = fs.ModeSymlink
-		case "160000":
-			e.mode = fs.ModeIrregular
-		default:
-			e.mode = fs.ModeDevice
-		}
+		e := entry{path: name, mode: treeMode(fields[0])}
 		if fields[3] != "-" {
 			if e.size, err = strconv.ParseInt(fields[3], 10, 64); err != nil {
 				return nil, err
@@ -169,7 +174,11 @@ func (s *snapshot) extract(ctx context.Context, dest string) (err error) {
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := gitCommand(ctx, "--git-dir", s.gitDir, "cat-file", "--batch")
+	command := s.command
+	if command == nil {
+		command = gitCommand
+	}
+	cmd := command(ctx, "--git-dir", s.gitDir, "cat-file", "--batch")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return err

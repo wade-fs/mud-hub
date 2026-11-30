@@ -59,6 +59,8 @@ type Manifest struct {
 	I18nOverrides   map[string]map[string]string `json:"i18n_overrides,omitempty"`
 	Requires        Requires                     `json:"requires,omitzero"`
 	Source          Source                       `json:"source,omitzero"`
+	// Publisher 是上傳世界用來證明儲存庫控制權的「帳號@主機」；內建世界不需要
+	Publisher string `json:"publisher,omitempty"`
 
 	// Warnings 不阻止載入、但應讓管理者知道的事項
 	Warnings []string `json:"-"`
