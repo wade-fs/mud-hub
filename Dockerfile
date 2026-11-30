@@ -13,8 +13,8 @@ RUN cd mudos && go mod download
 # 複製源碼
 COPY . .
 
-# 編譯 Linux 純淨版驅動 (bin/mudscript)
-RUN make mudscript
+# 編譯 Linux 純淨版驅動 (bin/mudhub)
+RUN make mudhub
 
 # 2. Final Stage
 FROM alpine:latest
@@ -24,8 +24,8 @@ WORKDIR /app
 # 安裝運行時必要的套件
 RUN apk add --no-cache libc6-compat ca-certificates
 
-# 從 Build Stage 複製編譯好的執行檔 bin/mudscript 與兩個世界 (fs & forgotten-space)
-COPY --from=builder /app/bin/mudscript /app/bin/mudscript
+# 從 Build Stage 複製編譯好的執行檔 bin/mudhub 與兩個世界 (fs & forgotten-space)
+COPY --from=builder /app/bin/mudhub /app/bin/mudhub
 COPY --from=builder /app/fs /app/fs
 COPY --from=builder /app/forgotten-space /app/forgotten-space
 
@@ -33,9 +33,9 @@ COPY --from=builder /app/forgotten-space /app/forgotten-space
 # 建立啟動腳本：同時啟動 fs (port 4000) 與 forgotten-space (port 7864)
 RUN printf '#!/bin/sh\n\
 echo "🚀 Starting Legacy FS on port 4000..."\n\
-./bin/mudscript -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy --port 4000 &\n\
+./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy --port 4000 &\n\
 echo "🚀 Starting Forgotten Space on port 7864..."\n\
-./bin/mudscript -platform-auth=false -mudlib forgotten-space -master master.c --port 7864 &\n\
+./bin/mudhub -platform-auth=false -mudlib forgotten-space -master master.c --port 7864 &\n\
 wait -n\n\
 exit $?\n' > /app/start.sh && chmod +x /app/start.sh
 

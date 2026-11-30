@@ -12,7 +12,7 @@ int main(object me, string verb, string arg) {
     arg = trim(arg);
 
     if (!arg || arg == "") {
-        write("$HIW$【Fantasy Space 跨服傳送】\n$NOR$" +
+        write("$HIW$【星際網路跨服傳送】\n$NOR$" +
               "用法：fsgoto <mudlib_id>\n\n" +
               "  抵達後，你的所有指令都在遠端執行，就像轉世投胎。\n" +
               "  輸入 " + "$CYN$fsleave$NOR$" + " 返回本機。\n" +
@@ -46,7 +46,7 @@ int main(object me, string verb, string arg) {
 
 string *query_verbs() { return ({ "fsgoto" }); }
 string query_category() {
-    return select_lang(([ "en": "Fantasy Space", "zh-TW": "星際網路" ]));
+    return select_lang(([ "en": "Interstellar Network", "zh-TW": "星際網路" ]));
 }
 
 string help() {

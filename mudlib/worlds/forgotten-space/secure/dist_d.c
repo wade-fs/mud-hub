@@ -93,7 +93,7 @@ private void handle_disconnect(string from_mudlib, mapping payload) {
         object env = environment(shadow);
         if (env) {
             string pname = shadow->query_name();
-            string msg   = "$HIM$[Fantasy Space] $NOR$" + "$HIY$" + pname + "$NOR$" +
+            string msg   = "$HIM$[星際網路] $NOR$" + "$HIY$" + pname + "$NOR$" +
                            "$GRA$ @" + from_mudlib + "$NOR$" + " 離開了這個世界。
 ";
             object *inv = all_inventory(env);
@@ -280,7 +280,7 @@ void start_fsgoto(object me, string to_mudlib) {
     proxy_room->set_remote_mud(to_mudlib);
     me->move(proxy_room, "portal");
 
-    write("$HIM$[Fantasy Space] $NOR$" + "正在連接 " + "$HIY$" + to_mudlib + "$NOR$" + "...\n" +
+    write("$HIM$[星際網路] $NOR$" + "正在連接 " + "$HIY$" + to_mudlib + "$NOR$" + "...\n" +
           "$GRA$（連線後所有指令將在遠端執行；輸入 fsleave 返回本機）\n$NOR$");
 
     // 送出連線請求

@@ -8,14 +8,14 @@ inherit "/std/object";
 int main(object me, string verb, string arg) {
     object fs_d = load_object("/secure/fs_d.c");
     if (!fs_d) {
-        write("Fantasy Space 系統暫時無法使用。\n");
+        write("星際網路系統暫時無法使用。\n");
         return 1;
     }
 
     // 發送 list 查詢給 Hub
     fs_d->list_muds();
     
-    write("$HIW$[Fantasy Space] $NOR$" + "正在向星際中心查詢在線節點...\n");
+    write("$HIW$[星際網路] $NOR$" + "正在向星際中心查詢在線節點...\n");
     return 1;
 }
 
@@ -28,5 +28,5 @@ string *query_verbs() {
 }
 
 string query_category() {
-    return select_lang(([ "en": "Fantasy Space", "zh-TW": "星際網路", "zh-CN": "星际网络" ]));
+    return select_lang(([ "en": "Interstellar Network", "zh-TW": "星際網路", "zh-CN": "星际网络" ]));
 }

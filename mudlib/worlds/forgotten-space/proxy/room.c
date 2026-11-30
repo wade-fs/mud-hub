@@ -71,7 +71,7 @@ void update_inventory(mapping data) {
 void look_room(object viewer) {
     if (!connected) {
         tell_object(viewer,
-            "$HIM$[Fantasy Space] $NOR$" + "正在連接 " + "$HIY$" + remote_mud + "$NOR$" + "...\n");
+            "$HIM$[星際網路] $NOR$" + "正在連接 " + "$HIY$" + remote_mud + "$NOR$" + "...\n");
         return;
     }
 

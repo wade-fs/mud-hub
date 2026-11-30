@@ -54,7 +54,7 @@ int main(object me, string verb, string arg) {
         others++;
     }
 
-    write("$HIW$\n========= 📊 MudScript 系統狀態中心 =========\n$NOR$");
+    write("$HIW$\n========= 📊 MudHub 系統狀態中心 =========\n$NOR$");
     write(sprintf("  %-15s : %d\n", "總物件載入數", total));
     write(sprintf("  %-15s : %d\n", "線上玩家", players));
     write(sprintf("  %-15s : %d\n", "活物 (NPC)", npcs));

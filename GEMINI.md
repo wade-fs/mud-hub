@@ -1,9 +1,9 @@
-# MudScript: Project Instructions & Architecture
+# MudHub: Project Instructions & Architecture
 
-Welcome to the MudScript codebase. This document outlines the project structure, architectural patterns, and development workflows for this Go-based MUD (Multi-User Dungeon) engine.
+Welcome to the MudHub codebase. This document outlines the project structure, architectural patterns, and development workflows for this Go-based MUD (Multi-User Dungeon) engine.
 
 ## 🌟 Project Overview
-MudScript is a high-performance MUD engine that combines a Go-based driver with an LPC-like scripting language for game content. It features a modern web interface (WebSocket/WebRTC) and a hybrid filesystem for easy distribution and development.
+MudHub is a high-performance MUD engine that combines a Go-based driver with an LPC-like scripting language for game content. It features a modern web interface (WebSocket/WebRTC) and a hybrid filesystem for easy distribution and development.
 
 ## 🏗️ Core Architecture
 
@@ -71,7 +71,7 @@ MudScript is a high-performance MUD engine that combines a Go-based driver with 
 - Ensure all new Efuns are documented in `docs/README-efuns.md`.
 
 ## 🚀 Future Roadmap: Web IDE & Online Development
-To replace the legacy `ed()` line editor, MudScript will transition to a modern Web-based IDE integrated directly into the browser client.
+To replace the legacy `ed()` line editor, MudHub will transition to a modern Web-based IDE integrated directly into the browser client.
 
 ### 1. Architectural Vision
 - **Monaco/Ace Integration**: The frontend will host a professional code editor (supporting syntax highlighting, auto-indent, and LPC snippets).

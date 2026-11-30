@@ -430,7 +430,7 @@ func (re *RangeExpression) String() string {
 }
 
 ////////////////////////////////////////////////
-// mudscript
+// MudHub
 // 變數宣告 (例如: int x = 1; 或 int x;)
 type TypedVarDecl struct {
 	Token   token.Token // 記錄型別的 Token (例如 INT_TYPE)

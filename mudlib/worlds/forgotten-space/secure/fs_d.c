@@ -1,5 +1,5 @@
 // /secure/fs_d.c
-// Fantasy Space P2P 跨服守護進程 - Driver 聯動版
+// 星際網路 P2P 跨服守護進程 - Driver 聯動版
 // 核心邏輯：依賴 Driver 的 ResolvePath 進行自動沙盒映射
 //
 // 跨服 presence 訊息格式（新增）：
@@ -77,7 +77,7 @@ string init_fsgoto(object me, string mudlib_id) {
         do_join(me, mudlib_id);
     }
 
-    return "$HIW$[Fantasy Space] $NOR$" + "正在查詢 " + mudlib_id + " 的資訊並準備傳送...\n";
+    return "$HIW$[星際網路] $NOR$" + "正在查詢 " + mudlib_id + " 的資訊並準備傳送...\n";
 }
 
 // 當本地玩家離開跨服房間時，通知遠端
@@ -171,7 +171,7 @@ void create_ghost(string remote_mudlib, string player_name, string room_path) {
     ghost_objects[gkey] = ghost;
 
     // 通知本地房間內的玩家
-    string arrive_msg = "$HIM$[Fantasy Space] $NOR$" + "$HIY$" + player_name + "$NOR$" +
+    string arrive_msg = "$HIM$[星際網路] $NOR$" + "$HIY$" + player_name + "$NOR$" +
                         "$GRA$ @" + remote_mudlib + "$NOR$" + " 從星際網路抵達了這個空間。\n";
 
     object *inv = all_inventory(room_ob);
@@ -192,7 +192,7 @@ void destroy_ghost(string remote_mudlib, string player_name, string room_path) {
 
     // 通知房間裡的本地玩家
     if (env) {
-        string leave_msg = "$HIM$[Fantasy Space] $NOR$" + "$HIY$" + player_name + "$NOR$" +
+        string leave_msg = "$HIM$[星際網路] $NOR$" + "$HIY$" + player_name + "$NOR$" +
                            "$GRA$ @" + remote_mudlib + "$NOR$" + " 離開了這個跨服空間。\n";
         object *inv = all_inventory(env);
         foreach (object ob in inv) {
@@ -356,7 +356,7 @@ void list_muds(object me) {
 void receive_fs_response(string mudlib_id, string resp_type, string payload) {
     if (resp_type == "list") {
         string *muds = explode(payload, ",");
-        string output = "$HIW$\n【Fantasy Space 星際節點清單】\n$NOR$";
+        string output = "$HIW$\n【星際網路節點清單】\n$NOR$";
         foreach (string mud in muds) {
             string *parts = explode(mud, "|");
             if (sizeof(parts) >= 2) {

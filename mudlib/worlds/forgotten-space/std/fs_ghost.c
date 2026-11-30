@@ -38,7 +38,7 @@ string query_short() {
 string query_long() {
     return remote_name + " 是來自星際網路 " + "$HIY$" + remote_mudlib + "$NOR$" + " 的旅行者。\n" +
            "他們目前的位置為：" + remote_room + "\n" +
-           "你們身處不同的世界，但透過 Fantasy Space 的星際連結，彼此感知到了對方的存在。\n";
+           "你們身處不同的世界，但透過星際網路的連結，彼此感知到了對方的存在。\n";
 }
 
 int is_living()  { return 1; }

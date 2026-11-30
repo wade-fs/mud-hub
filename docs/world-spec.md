@@ -1,4 +1,4 @@
-# MudScript World 規格
+# MudHub World 規格
 
 描述**目前已實作**的行為。修改行為時請同步更新本文件與對應測試。
 

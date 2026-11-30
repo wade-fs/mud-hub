@@ -3,9 +3,9 @@
   "world_id": "fsmud",
   "version": "0.1.0",
   "requires": { "driver_api": 1 },
-  "mudlib_id": "fantasy.space",
-  "name": "Fantasy Space",
-  "name_en": "FANTASY SPACE",
+  "mudlib_id": "formosa.saga",
+  "name": "源流福爾摩沙",
+  "name_en": "FORMOSA SAGA",
   "start_room": "/area/newbie/room_0_0.c",
   "rating": "general",
   "exclude_cmds": [

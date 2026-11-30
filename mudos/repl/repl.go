@@ -13,7 +13,7 @@ import (
 
 const prompt = ">> "
 
-// Start starts MudScript REPL.
+// Start starts MudHub REPL.
 func Start(in io.Reader, out io.Writer) {
 	scanner := bufio.NewScanner(in)
 	env := object.NewEnvironment()

@@ -39,7 +39,7 @@ ARG MUD_COMMIT=dev
 # 注入目前 commit hash 到 web UI；各世界資料目錄由 Gateway 啟動時建立於 /app/data/<world_id>
 RUN if [ -f /app/web/index.html ]; then \
       sed -i \
-        -e "s|<title>MudScript Multi-World Platform</title>|<title>MUD Hub (${MUD_COMMIT})</title>|" \
+        -e "s|<title>MudHub Multi-World Platform</title>|<title>MudHub (${MUD_COMMIT})</title>|" \
         -e "s|\(<span id=\"build-version\"[^>]*>\)[^<]*</span>|\1${MUD_COMMIT}</span>|" \
         /app/web/index.html; \
     fi && \

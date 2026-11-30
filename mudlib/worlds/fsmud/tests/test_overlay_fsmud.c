@@ -7,7 +7,7 @@ inherit "/std/test_case.c";
 #include "/include/mvvm_protocol.h"
 
 void run_tests(object me) {
-    start_test("Overlay: Fantasy Space 共用核心 + Schema + UI Bridge 對接");
+    start_test("Overlay: 源流福爾摩沙共用核心 + Schema + UI Bridge 對接");
 
     // 1. manifest.json 與共用 system_d 對接
     string raw_mf = read_file("/manifest.json");
@@ -15,11 +15,11 @@ void run_tests(object me) {
     mixed mf = raw_mf ? json_decode(raw_mf) : 0;
     assert_true(mapp(mf), "manifest.json 應解析為 mapping");
     assert_equal("fsmud", mf["world_id"], "manifest world_id 應為 fsmud");
-    assert_equal("fantasy.space", mf["mudlib_id"], "manifest mudlib_id 應為 fantasy.space");
+    assert_equal("formosa.saga", mf["mudlib_id"], "manifest mudlib_id 應為 formosa.saga");
 
     object sysd = load_object(SYSTEM_D);
     assert_true(objectp(sysd), "共用 /secure/system_d.c 應成功載入");
-    assert_equal("fantasy.space", sysd->query_mudlib_id(), "FS_MUDLIB_ID 應對齊 fantasy.space");
+    assert_equal("formosa.saga", sysd->query_mudlib_id(), "FS_MUDLIB_ID 應對齊 formosa.saga");
 
     // 2. 共用層檔案透過 Overlay 讀取（master.c、command_d、simul_efun、mvvm_protocol.h）
     assert_true(file_size("/master.c") > 0, "Overlay 應可讀取 common/master.c");
@@ -35,7 +35,7 @@ void run_tests(object me) {
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 fsmud 的 cmd_inventory.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["drop"], "drop 應保留 fsmud 的 cmd_inventory.c");
 
-    // 4. schema_d 載入 Fantasy Space 幣制、等級與屬性公式
+    // 4. schema_d 載入 源流福爾摩沙幣制、等級與屬性公式
     object sd = load_object(SCHEMA_D);
     assert_true(objectp(sd), "共用 /daemon/schema_d.c 應成功載入");
     if (sd) {

@@ -13,8 +13,8 @@ RUN cd mudos && go mod download
 # 複製源碼
 COPY . .
 
-# 編譯 Linux 純淨版驅動 (bin/mudscript)
-RUN make mudscript
+# 編譯 Linux 純淨版驅動 (bin/mudhub)
+RUN make mudhub
 # 平台帳號管理工具（建立管理者帳號用，見 docs/platform-accounts.md）
 RUN cd mudos && CGO_ENABLED=0 go build -o ../bin/platformctl ./cmd/platformctl
 
@@ -27,7 +27,7 @@ WORKDIR /app
 RUN apk add --no-cache libc6-compat ca-certificates
 
 # 複製執行檔、統一 Web 前端與唯讀 mudlib（與 data/ 平行分離）
-COPY --from=builder /app/bin/mudscript /app/bin/mudscript
+COPY --from=builder /app/bin/mudhub /app/bin/mudhub
 COPY --from=builder /app/bin/platformctl /app/bin/platformctl
 COPY --from=builder /app/web /app/web
 COPY --from=builder /app/mudlib/worlds/forgotten-space /app/mudlib/worlds/forgotten-space
@@ -38,12 +38,12 @@ ARG MUD_COMMIT=dev
 # 注入目前 commit hash 到 web UI，建立 /app/data/forgotten-space，並滿足 k8s securityContext (runAsUser: 10001 / readOnlyRootFilesystem: true)
 RUN if [ -f /app/web/index.html ]; then \
       sed -i \
-        -e "s|<title>MudScript Multi-World Platform</title>|<title>Fantasy Space MUD (${MUD_COMMIT})</title>|" \
+        -e "s|<title>MudHub Multi-World Platform</title>|<title>The Forgotten Space MUD (${MUD_COMMIT})</title>|" \
         -e "s|\(<span id=\"build-version\"[^>]*>\)[^<]*</span>|\1${MUD_COMMIT}</span>|" \
         /app/web/index.html; \
     fi && \
     mkdir -p /app/data/forgotten-space && \
-    chown -R 10001:10001 /app && chmod -R a+rX /app && chmod +x /app/bin/mudscript
+    chown -R 10001:10001 /app && chmod -R a+rX /app && chmod +x /app/bin/mudhub
 
 USER 10001:10001
 
@@ -54,4 +54,4 @@ EXPOSE 7860
 
 # 跨服通訊預設關閉。要加入某個 Hub，在 CMD 加上 "-federation-url", "wss://<hub>/federation"
 # （見 docs/federation.md）。節點金鑰存於 /app/data/node.key，請備份。
-CMD ["./bin/mudscript", "-mudlib", "mudlib/worlds/forgotten-space", "-common", "mudlib/common", "-data", "/app/data/forgotten-space", "-master", "master.c", "--port", "7860"]
+CMD ["./bin/mudhub", "-mudlib", "mudlib/worlds/forgotten-space", "-common", "mudlib/common", "-data", "/app/data/forgotten-space", "-master", "master.c", "--port", "7860"]

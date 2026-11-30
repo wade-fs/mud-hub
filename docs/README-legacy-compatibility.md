@@ -1,6 +1,6 @@
-# MudScript Legacy LPC 解譯能力評估表 (2026-05-29)
+# MudHub Legacy LPC 解譯能力評估表 (2026-05-29)
 
-本文件紀錄了 MudScript 引擎對 20 年前 ES2 (Legacy) Mudlib (`fs/`) 的相容性評估與目前的開發進度。
+本文件紀錄了 MudHub 引擎對 20 年前 ES2 (Legacy) Mudlib (`fs/`) 的相容性評估與目前的開發進度。
 
 ## 1. 核心語法與解譯能力 (Core Language)
 

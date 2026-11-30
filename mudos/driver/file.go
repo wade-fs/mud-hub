@@ -36,7 +36,7 @@ func (d *Driver) ResolvePath(basePath, relPath string) string {
 
 	// 2. 處理絕對路徑 (關鍵：跨服沙盒自動重導向)
 	// 如果發起呼叫的物件 (basePath) 位於遠端緩存目錄中
-	// 例如：/data/fs_cache/fantasy.space/area/newbie/room_0_0.c
+	// 例如：/data/fs_cache/formosa.saga/area/newbie/room_0_0.c
 	if strings.HasPrefix(basePath, "/data/fs_cache/") {
 		// 提取 mudlib_id
 		parts := strings.Split(strings.TrimPrefix(basePath, "/data/fs_cache/"), "/")
@@ -54,7 +54,7 @@ func (d *Driver) ResolvePath(basePath, relPath string) string {
 					!strings.HasPrefix(relPath, "/data/fs_cache/") {
 
 					// 自動加上沙盒前綴
-					// 例如：/area/newbie/... -> /data/fs_cache/fantasy.space/area/newbie/...
+					// 例如：/area/newbie/... -> /data/fs_cache/formosa.saga/area/newbie/...
 					return sandboxPrefix + relPath
 				}
 			}

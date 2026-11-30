@@ -9,7 +9,7 @@ inherit "/std/combat.c";
 
 // ── 屬性宣告 ────────────────────────────────────────────
 string id, password, role;
-string full_id;  // Fantasy Space 全域識別字：username@mudlib_id，例如 wade@fantasy.space
+string full_id;  // 源流福爾摩沙全域識別字：username@mudlib_id，例如 wade@formosa.saga
 string nature;
 string guild; // 🚀 新增：職業/公會
 string guild_rank; // 🚀 新增：公會職位

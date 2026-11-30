@@ -40,7 +40,7 @@ const (
 	ArrayType = "Array"
 
 	////////////////////////////////////////////
-	// mudscript
+	// MudHub
 	LPC_OBJECT_OBJ = "LPC_OBJECT"
 	MAPPING_OBJ    = "MAPPING"
 	BREAK_VALUE_OBJ    = "BREAK_VALUE"
@@ -360,7 +360,7 @@ type HashPair struct {
 }
 
 ////////////////////////////////////////////////
-// mudscript
+// MudHub
 
 // 玩家/生物身上的指令結構
 type Action struct {

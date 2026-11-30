@@ -1,5 +1,5 @@
 # Dockerfile.hub
-# MudScript Federation Hub — 自架信令中繼節點
+# MudHub Federation Hub — 自架信令中繼節點
 #
 # 角色定位（參考 thinking.md § 5.1）：
 #   - 任何人都可以架設自己的 Hub，不存在唯一中央節點
@@ -24,7 +24,7 @@ RUN cd mudos && go mod download
 COPY . .
 
 # 純淨版 binary（無 CGO、無平台特定 tag）
-RUN make mudscript
+RUN make mudhub
 # 平台帳號管理工具（建立管理者帳號用，見 docs/platform-accounts.md）
 RUN cd mudos && CGO_ENABLED=0 go build -o ../bin/platformctl ./cmd/platformctl
 
@@ -36,7 +36,7 @@ WORKDIR /app
 RUN apk add --no-cache ca-certificates
 
 # Binary 與統一 Web 前端
-COPY --from=builder /app/bin/mudscript /app/bin/mudscript
+COPY --from=builder /app/bin/mudhub /app/bin/mudhub
 COPY --from=builder /app/bin/platformctl /app/bin/platformctl
 COPY --from=builder /app/web /app/web
 
@@ -49,7 +49,7 @@ ARG MUD_COMMIT=dev
 # 注入 commit hash 到 Web UI
 RUN if [ -f /app/web/index.html ]; then \
       sed -i \
-        -e "s|<title>MudScript Multi-World Platform</title>|<title>Fantasy Space MUD Hub (${MUD_COMMIT})</title>|" \
+        -e "s|<title>MudHub Multi-World Platform</title>|<title>Formosa Saga MUD Hub (${MUD_COMMIT})</title>|" \
         -e "s|\(<span id=\"build-version\"[^>]*>\)[^<]*</span>|\1${MUD_COMMIT}</span>|" \
         /app/web/index.html; \
     fi
@@ -58,7 +58,7 @@ RUN if [ -f /app/web/index.html ]; then \
 RUN mkdir -p /app/data/fsmud \
  && chown -R 10001:10001 /app \
  && chmod -R a+rX /app \
- && chmod +x /app/bin/mudscript
+ && chmod +x /app/bin/mudhub
 
 USER 10001:10001
 
@@ -68,7 +68,7 @@ VOLUME ["/app/data"]
 # 與 mud.yaml 一致，使用 7860
 EXPOSE 7860
 
-CMD ["./bin/mudscript", \
+CMD ["./bin/mudhub", \
      "-mudlib",  "mudlib/worlds/fsmud", \
      "-common",  "mudlib/common", \
      "-data",    "/app/data/fsmud", \

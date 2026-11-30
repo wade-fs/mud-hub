@@ -1,4 +1,4 @@
-# Phase 5：MudScript Repository
+# Phase 5：MudHub Repository
 
 日期：2026-11-30。方案經使用者確認（第 8 節）。
 

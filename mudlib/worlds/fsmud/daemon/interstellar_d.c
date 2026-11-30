@@ -48,7 +48,7 @@ void receive_p2p_message(string sender, string content, string type) {
         return;
     }
 
-    // ── Fantasy Space 跨服協議路由 ──────────────────────────
+    // ── 源流福爾摩沙跨服協議路由 ──────────────────────────
 
     // 格式：fs_query|from|to|query_type|payload
     if (strsrch(content, "fs_query|") == 0 || strsrch(content, "fs_resp|") == 0) {
@@ -77,7 +77,7 @@ void receive_p2p_message(string sender, string content, string type) {
         return;
     }
 
-    // ── Fantasy Space presence 協議路由 ─────────────────────
+    // ── 源流福爾摩沙 presence 協議路由 ─────────────────────
     // 格式：fs_presence|from_mudlib|to_mudlib|action|player_name|room_path|extra
     if (strsrch(content, "fs_presence|") == 0) {
         object fs_d = load_object("/secure/fs_d.c");
@@ -148,7 +148,7 @@ void receive_p2p_message(string sender, string content, string type) {
     if (type == "system") {
         full_msg = "$HIW$【FS 廣播】$NOR$" + content + "\n";
     } else {
-        string prefix = "$HIM$" + select_lang(([ "en": "[Fantasy Space] ", "zh-TW": "【Fantasy Space】", "zh-CN": "【Fantasy Space】" ])) + "$NOR$";
+        string prefix = "$HIM$" + select_lang(([ "en": "[Formosa Saga] ", "zh-TW": "【源流福爾摩沙】", "zh-CN": "【源流福尔摩沙】" ])) + "$NOR$";
         full_msg = prefix + sender + "：" + content + "\n";
     }
     

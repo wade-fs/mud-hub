@@ -79,7 +79,7 @@ def iter_json_files(directory: Path) -> list[Path]:
 
 
 def virtual_path_exists(world_dir: Path, vpath: str) -> bool:
-    """Check whether a MudScript virtual path exists as .json or .c in world or common."""
+    """Check whether a MudHub virtual path exists as .json or .c in world or common."""
     if not isinstance(vpath, str) or not vpath.startswith("/"):
         return False
     rel = vpath.lstrip("/")

@@ -11,7 +11,7 @@ int main(object me, string verb, string arg) {
         return 1;
     }
 
-    write("$HIW$🚀 開始執行 MudScript 核心功能驗證...\n$NOR$");
+    write("$HIW$🚀 開始執行 MudHub 核心功能驗證...\n$NOR$");
 
     string old_lang = me->query_lang();
     me->set_lang("zh-TW"); // 🚀 強制設定為中文，以滿足測試案例中的硬編碼斷言

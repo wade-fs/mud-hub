@@ -1270,7 +1270,7 @@ func evalArrayIndexExpression(array, index object.Object) object.Object {
 }
 
 /////////////////////////////////////////////////////
-// mudscript
+// MudHub
 func evalTypedVarDecl(node *ast.TypedVarDecl, env object.Environment) object.Object {
 	var val object.Object
 

@@ -44,7 +44,7 @@ def create_world(world_id: str, name: str | None = None) -> Path:
     theme_mf = target_dir / "web" / "theme" / "manifest.json"
     if theme_mf.is_file():
         tm = json.loads(theme_mf.read_text(encoding="utf-8"))
-        tm["title"] = f"{display_name} — MudScript"
+        tm["title"] = f"{display_name} — MudHub"
         theme_mf.write_text(json.dumps(tm, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     return target_dir
@@ -64,7 +64,7 @@ def main() -> int:
 
     print(f"Created world '{args.world_id}' at {dest}")
     print(
-        f"Start with: ./bin/mudscript -common mudlib/common -mudlib mudlib/worlds/{args.world_id} -master master.c"
+        f"Start with: ./bin/mudhub -common mudlib/common -mudlib mudlib/worlds/{args.world_id} -master master.c"
     )
     return 0
 

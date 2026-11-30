@@ -90,7 +90,7 @@ const (
 	RETURN = "RETURN"
 
 	/////////////////////////////////////////////////
-	// Mudscript
+	// MudHub
 	INT_TYPE     = "INT_TYPE"     // int
 	STRING_TYPE  = "STRING_TYPE"  // string
 	FLOAT_TYPE   = "FLOAT_TYPE"   // float
@@ -168,7 +168,7 @@ var keywords = map[string]TokenType{
 	"return": RETURN,
 
 	/////////////////////////////////////////////////
-	// Mudscript 加入 LPC 的關鍵字
+	// MudHub 加入 LPC 的關鍵字
 	"int":     INT_TYPE,
 	"string":  STRING_TYPE,
 	"float":   FLOAT_TYPE,

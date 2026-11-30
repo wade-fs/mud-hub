@@ -1,5 +1,5 @@
 // /cmds/cmd_fsflush.c
-// 重新拉取遠端 Fantasy Space mudlib 的緩存
+// 重新拉取遠端 源流福爾摩沙 mudlib 的緩存
 
 #include "/include/config.h"
 #include "/include/ansi.h"
@@ -25,7 +25,7 @@ int main(object me, string verb, string arg) {
 
     object fs_d = load_object("/secure/fs_d.c");
     if (!fs_d) {
-        write("Fantasy Space 系統暫時無法使用。\n");
+        write("源流福爾摩沙系統暫時無法使用。\n");
         return 1;
     }
 
@@ -46,5 +46,5 @@ string *query_verbs() {
 }
 
 string query_category() {
-    return select_lang(([ "en": "Fantasy Space", "zh-TW": "星際網路", "zh-CN": "星际网络" ]));
+    return select_lang(([ "en": "Interstellar Network", "zh-TW": "星際網路", "zh-CN": "星际网络" ]));
 }

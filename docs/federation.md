@@ -1,4 +1,4 @@
-# MudScript Federation v1
+# MudHub Federation v1
 
 不同伺服器透過 Hub 轉送簽章訊息。描述**目前已實作**的行為；程式在 `mudos/internal/federation`（協議）與 `mudos/internal/fedlink`（接到世界）。
 

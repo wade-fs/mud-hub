@@ -1,5 +1,5 @@
 // daemon/world_init_d.c
-// Fantasy Space (fsmud) 世界專屬初始化守護進程
+// 源流福爾摩沙 (fsmud) 世界專屬初始化守護進程
 // 由 mudlib/common/master.c 自動載入，啟動本世界專屬之戰鬥、公會、銀行、星際、事件與聚落守護進程
 
 inherit "/std/object.c";

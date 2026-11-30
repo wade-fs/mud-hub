@@ -28,5 +28,5 @@ string *query_verbs() {
 }
 
 string query_category() {
-    return select_lang(([ "en": "Fantasy Space", "zh-TW": "星際網路", "zh-CN": "星际网络" ]));
+    return select_lang(([ "en": "Interstellar Network", "zh-TW": "星際網路", "zh-CN": "星际网络" ]));
 }

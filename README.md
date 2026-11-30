@@ -7,13 +7,13 @@ sdk: docker
 pinned: false
 ---
 
-# MudScript: Fantasy Space MUD Engine
+# MudHub: Multi-World MUD Engine
 
 [English] | [正體中文](README.zh-TW.md)
 
 ---
 
-MudScript is a high-performance MUD (Multi-User Dungeon) engine implemented in Go, combining the flexibility of traditional LPC scripting with modern Web technologies. It is not just an interpreter, but a complete virtual world server.
+MudHub is a high-performance MUD (Multi-User Dungeon) engine implemented in Go, combining the flexibility of traditional LPC scripting with modern Web technologies. It is not just an interpreter, but a complete virtual world server.
 
 ### 🚀 Core Features
 
@@ -33,14 +33,14 @@ MudScript is a high-performance MUD (Multi-User Dungeon) engine implemented in G
 
 ### 📦 Compilation & Build Options
 
-MudScript supports multiple build targets to balance portability and binary size. All builds use a unified entry point but different embedded assets via build tags.
+MudHub supports multiple build targets to balance portability and binary size. All builds use a unified entry point but different embedded assets via build tags.
 
 | Target | Description | Binary Name | Size (approx) |
 | :--- | :--- | :--- | :--- |
 | `make fsmud` | **Modern MUD**: Optimized for the `fsmud/` mudlib. | `fsmud` | ~12MB |
 | `make fs` | **Legacy MUD**: Optimized for the legacy `fs/` mudlib. | `fs` | ~40MB |
 | `make universal` | **All-in-One**: Includes BOTH `fsmud` and `fs`. | `mud-universal` | ~41MB |
-| `make mudscript` | **Pure Driver**: No embedded assets (disk files only). | `mudscript` | ~11MB |
+| `make mudhub` | **Pure Driver**: No embedded assets (disk files only). | `mudhub` | ~11MB |
 
 **Windows Support**: Use `.exe` suffix (e.g., `make fsmud.exe`).
 
@@ -56,7 +56,7 @@ The unified entry point allows running any mudlib with appropriate flags.
 ./bin/fs -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy
 
 # Option 3: Run using the pure driver (Reads from disk)
-./bin/mudscript -platform-auth=false -mudlib fsmud -master master.c
+./bin/mudhub -platform-auth=false -mudlib fsmud -master master.c
 ```
 
 **Common Command Flags:**
@@ -89,7 +89,7 @@ Servers can exchange signed messages through a hub. Receive block/allow lists an
 
 ### 🎮 Player Interaction & UI
 
-In MudScript, you don't need to type long names manually.
+In MudHub, you don't need to type long names manually.
 - **Look**: Type `look` to see NPCs and their IDs, e.g., `[Guild Master Edmund(edmund)]`.
 - **Click**: Directly click on NPC names in the web interface to execute `look`.
 - **Ask**: Use `ask <ID> <topic>`. Examples:
@@ -99,7 +99,7 @@ In MudScript, you don't need to type long names manually.
 
 ### 💻 Web IDE (Online Editing)
 
-MudScript features a built-in Web IDE for admins and wizards, allowing you to edit and save LPC scripts directly from your browser.
+MudHub features a built-in Web IDE for admins and wizards, allowing you to edit and save LPC scripts directly from your browser.
 - **Access**: Log in with an account having `god` or `wizard` role.
 - **Usage**: You can use the web ide to edit files, it supports real-time saving and instant updates.
 

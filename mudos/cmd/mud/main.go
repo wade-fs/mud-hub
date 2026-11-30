@@ -1,4 +1,4 @@
-// cmd/mud/main.go - MudScript Multi-World Gateway
+// cmd/mud/main.go - MudHub Multi-World Gateway
 package main
 
 import (
@@ -38,7 +38,7 @@ func run() error {
 	staticDir := flag.String("static", "web", "unified static web directory (defaults to web, fallback web/static)")
 	flag.Parse()
 
-	log.Printf("🌐 正在啟動 MudScript Multi-World Gateway (worlds=%s, common=%s, data=%s)...", *worldsDir, *commonDir, *dataDir)
+	log.Printf("🌐 正在啟動 MudHub Multi-World Gateway (worlds=%s, common=%s, data=%s)...", *worldsDir, *commonDir, *dataDir)
 
 	reg, err := gateway.LoadWorlds(gateway.Config{
 		WorldsDir:       *worldsDir,

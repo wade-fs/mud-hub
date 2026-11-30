@@ -1,10 +1,10 @@
-# MudScript: Fantasy Space MUD Engine
+# MudHub: Multi-World MUD Engine
 
 [English](README.md) | [正體中文]
 
 ---
 
-MudScript 是一個基於 Go 語言實作的高效能 MUD (Multi-User Dungeon) 引擎，結合了傳統 LPC 腳本語言的彈性與現代 Web 技術。它不僅僅是一個直譯器，更是一個完整的虛擬世界伺服器。
+MudHub 是一個基於 Go 語言實作的高效能 MUD (Multi-User Dungeon) 引擎，結合了傳統 LPC 腳本語言的彈性與現代 Web 技術。它不僅僅是一個直譯器，更是一個完整的虛擬世界伺服器。
 
 ### 🚀 核心特色
 
@@ -24,14 +24,14 @@ MudScript 是一個基於 Go 語言實作的高效能 MUD (Multi-User Dungeon) �
 
 ### 📦 編譯與版本選項
 
-MudScript 支援多種編譯目標，以平衡便攜性與執行檔體積。所有版本均使用統一的進入點，但透過 Build Tags 嵌入不同的 Mudlib 資源。
+MudHub 支援多種編譯目標，以平衡便攜性與執行檔體積。所有版本均使用統一的進入點，但透過 Build Tags 嵌入不同的 Mudlib 資源。
 
 | 目標 | 說明 | 執行檔名稱 | 體積 (約略) |
 | :--- | :--- | :--- | :--- |
 | `make fsmud` | **現代 MUD 版**：針對 `fsmud/` 最佳化。 | `fsmud` | ~12MB |
 | `make fs` | **傳統 FS 版**：針對 legacy `fs/` 最佳化。 | `fs` | ~40MB |
 | `make universal` | **全能旗艦版**：同時內嵌 `fsmud` 與 `fs`。 | `mud-universal` | ~41MB |
-| `make mudscript` | **純淨驅動版**：不內嵌資源，僅讀取磁碟檔案。 | `mudscript` | ~11MB |
+| `make mudhub` | **純淨驅動版**：不內嵌資源，僅讀取磁碟檔案。 | `mudhub` | ~11MB |
 
 **Windows 支援**：請加上 `.exe` 尾碼（例如 `make fsmud.exe`）。
 
@@ -47,7 +47,7 @@ MudScript 支援多種編譯目標，以平衡便攜性與執行檔體積。所�
 ./bin/fs -mudlib fs -master /adm/obj/master.c -legacy
 
 # 選項 3：使用純淨版驅動執行 (讀取磁碟上的檔案)
-./bin/mudscript -mudlib fsmud -master master.c
+./bin/mudhub -mudlib fsmud -master master.c
 ```
 
 **常用指令參數：**
@@ -72,7 +72,7 @@ MudScript 支援多種編譯目標，以平衡便攜性與執行檔體積。所�
 
 ### 🎮 玩家互動與介面
 
-在 MudScript 中，您不需要辛苦輸入中文名稱。
+在 MudHub 中，您不需要辛苦輸入中文名稱。
 - **查看**：輸入 `look` 會看到 NPC 及其 ID，例如 `[公會會長 艾德蒙(edmund)]`。
 - **點擊**：在網頁上直接點擊 NPC 名稱即可自動執行 `look`。
 - **詢問**：使用 `ask <ID> <話題>`。例如：
@@ -82,7 +82,7 @@ MudScript 支援多種編譯目標，以平衡便攜性與執行檔體積。所�
 
 ### 💻 Web IDE (線上編輯器)
 
-MudScript 內建了 Web IDE，供管理員 (god) 與巫師 (wizard) 直接透過瀏覽器編輯與儲存 LPC 腳本。
+MudHub 內建了 Web IDE，供管理員 (god) 與巫師 (wizard) 直接透過瀏覽器編輯與儲存 LPC 腳本。
 - **權限**：需使用具有 `god` 或 `wizard` 身份的帳號登入。
 - **使用方式**：支援即時存檔並立即反映在運作中的伺服器，讓開發流程更加順暢。
 

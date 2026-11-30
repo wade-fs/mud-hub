@@ -55,7 +55,7 @@ int main(object me, string verb, string arg) {
 
 string *query_verbs() { return ({ "fsleave" }); }
 string query_category() {
-    return select_lang(([ "en": "Fantasy Space", "zh-TW": "星際網路" ]));
+    return select_lang(([ "en": "Interstellar Network", "zh-TW": "星際網路" ]));
 }
 
 string help() {

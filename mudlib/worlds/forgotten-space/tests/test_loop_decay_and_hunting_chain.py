@@ -21,8 +21,8 @@ async def test_loop_decay_and_hunting_chain():
 
     print("🚀 啟動 forgotten-space 伺服器...")
     server = subprocess.Popen(
-        ["./bin/mudscript", "-common", "mudlib/common", "-mudlib", "mudlib/worlds/forgotten-space", "-master", "master.c", "-hub", "none"],
-        cwd="/home/wade/src/github/mudscript",
+        ["./bin/mudhub", "-common", "mudlib/common", "-mudlib", "mudlib/worlds/forgotten-space", "-master", "master.c", "-hub", "none"],
+        cwd="/opt/src/github/mud-hub",
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True

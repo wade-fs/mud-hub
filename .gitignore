@@ -25,6 +25,7 @@ _testmain.go
 .*swp
 *~
 mudscript
+mudhub
 bin
 *.zip
 *.tgz

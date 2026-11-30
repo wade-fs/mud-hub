@@ -3,7 +3,7 @@
 
 > **文件狀態**：正式定案稿 (v3.1 Final Specification)  
 > **核心戰略方針**：**「先讓現有世界具備標準化的區域模擬能力，再讓九城逐步進入世界，絕不預先鋪設九座空城」**  
-> **適用引擎**：MudScript (Go-LPC Engine)  
+> **適用引擎**：MudHub (Go-LPC Engine)  
 > **關聯核心**：[GEMINI.md](../../../../GEMINI.md) ｜ [README.md](../README.md) ｜ [world_state_d.c](../daemon/world_state_d.c) ｜ [event_manager.c](../daemon/event_manager.c)  
 
 ---

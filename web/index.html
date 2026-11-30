@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>MudScript Multi-World Platform</title>
+    <title>MudHub Multi-World Platform</title>
     <style>
         :root {
             --bg-primary: #0b0e14;
@@ -470,7 +470,7 @@
 <div id="wrapper">
     <div id="header">
         <div class="header-left">
-            <div id="world-title">MudScript 多世界平台</div>
+            <div id="world-title">MudHub 多世界平台</div>
             <span id="world-badge">大廳</span>
             <span id="build-version">dev</span>
         </div>
@@ -531,7 +531,7 @@
     <div id="lobby-overlay">
         <div class="lobby-box">
             <div class="lobby-header">
-                <h1>🌌 MudScript 多世界傳送門</h1>
+                <h1>🌌 MudHub 多世界傳送門</h1>
                 <p>請選擇要進入的世界（每個世界角色與存檔完全獨立）</p>
             </div>
             <div id="lobby-error"></div>
@@ -721,8 +721,8 @@ function showLobby(worlds) {
     document.getElementById("lobby-overlay").classList.add("active");
     document.getElementById("btn-switch-world").style.display = "none";
     document.getElementById("world-badge").textContent = "大廳";
-    document.getElementById("world-title").textContent = "MudScript 多世界平台";
-    document.title = "MudScript Multi-World Platform";
+    document.getElementById("world-title").textContent = "MudHub 多世界平台";
+    document.title = "MudHub Multi-World Platform";
     if (Array.isArray(worlds)) {
         worldsCatalog = worlds;
         renderLobby(worlds);

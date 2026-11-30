@@ -3,7 +3,7 @@
 ![封面](img/fs.jpeg)
 
 > **書名**：遺忘的世界 (THE FORGOTTEN SPACE)  
-> **專案定位**：小說世界觀正典的運行引擎，基於 Go-LPC MudScript Overlay 架構開發的獨立世界 Mudlib（掛載於 `mudlib/common/` 共用核心之上）。  
+> **專案定位**：小說世界觀正典的運行引擎，基於 Go-LPC MudHub Overlay 架構開發的獨立世界 Mudlib（掛載於 `mudlib/common/` 共用核心之上）。  
 > **核心設計綱領**：四大架構層級（正典、規則、狀態、敘事）與三級事件同步模型。
 
 ---
@@ -45,17 +45,17 @@ mudlib/worlds/forgotten-space/
 
 ## 快速啟動與驗證 (Quick Start & Verification)
 
-在專案根目錄下使用 MudScript Overlay 驅動運行本世界：
+在專案根目錄下使用 MudHub Overlay 驅動運行本世界：
 
 ```bash
 # 編譯引擎
-go build -o bin/mudscript ./cmd/fsmud
+go build -o bin/mudhub ./cmd/fsmud
 
 # 以 Overlay 模式啟動伺服器
-./bin/mudscript -common mudlib/common -mudlib mudlib/worlds/forgotten-space -master master.c --hub none
+./bin/mudhub -common mudlib/common -mudlib mudlib/worlds/forgotten-space -master master.c --hub none
 
 # 執行全套 LPC 自動化測試
-MUD_TEST_MODE=1 ./bin/mudscript -common mudlib/common -mudlib mudlib/worlds/forgotten-space -master master.c --hub none
+MUD_TEST_MODE=1 ./bin/mudhub -common mudlib/common -mudlib mudlib/worlds/forgotten-space -master master.c --hub none
 ```
 
 雙軌同步、世界驗證與任務完整性稽核：

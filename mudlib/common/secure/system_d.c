@@ -19,12 +19,12 @@ string query_mudlib_id() {
     mapping mf = query_world_manifest();
     if (mf["mudlib_id"]) return mf["mudlib_id"];
     if (mf["world_id"]) return mf["world_id"];
-    return "mudscript.world";
+    return "mudhub.world";
 }
 
 string query_mudlib_name() {
     mapping mf = query_world_manifest();
-    return mf["name"] ? mf["name"] : "MudScript World";
+    return mf["name"] ? mf["name"] : "MudHub World";
 }
 
 void create() {
@@ -36,6 +36,13 @@ void create() {
         server_name = (mudlib_name && mudlib_name != "") ? mudlib_name : query_mudlib_name();
         mudlib_id   = "";
         mudlib_name = "";
+        save_object("/data/system.o");
+    }
+    // fsmud 改名前自動存下的預設身分改用新名稱；管理者自訂過的名稱不動
+    if (server_id == "fantasy.space" && server_name == "Fantasy Space" &&
+        query_mudlib_id() == "formosa.saga") {
+        server_id   = query_mudlib_id();
+        server_name = query_mudlib_name();
         save_object("/data/system.o");
     }
 }

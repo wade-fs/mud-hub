@@ -126,7 +126,7 @@ func New(config DriverConfig) *Driver {
 		// 🚀 標準巨集與環境變數 (標記為常數，自動展開)
 		evaluator.RegisterBuiltin("__VERSION__", &object.Builtin{
 			Fn: func(args ...object.Object) object.Object {
-				return &object.String{Value: "MudScript 1.0 (LPC Compatible)"}
+				return &object.String{Value: "MudHub 1.0 (LPC Compatible)"}
 			},
 			IsConstant: true,
 		})
@@ -144,7 +144,7 @@ func New(config DriverConfig) *Driver {
 		})
 		evaluator.RegisterBuiltin("MUD_NAME", &object.Builtin{
 			Fn: func(args ...object.Object) object.Object {
-				return &object.String{Value: "Fantasy Space"}
+				return &object.String{Value: "MudHub"}
 			},
 			IsConstant: true,
 		})

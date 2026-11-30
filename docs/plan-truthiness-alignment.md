@@ -1,7 +1,7 @@
 # Plan: Align Truthiness and Initialization with Legacy LPC
 
 ## Objective
-Update MudScript's truthiness and variable initialization logic to match MudOS/ES2 standards, where empty collections are considered `TRUE` and uninitialized variables are `0`.
+Update MudHub's truthiness and variable initialization logic to match MudOS/ES2 standards, where empty collections are considered `TRUE` and uninitialized variables are `0`.
 
 ## Key Changes
 

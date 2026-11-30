@@ -1,4 +1,4 @@
-# 🚀 MudScript 雲端部署指南 (Hugging Face Spaces 版)
+# 🚀 MudHub 雲端部署指南 (Hugging Face Spaces 版)
 
 這份指南將引導您將 `fsmud` 作為全域「星際信令中心 (Signaling Hub)」部署到免費的雲端空間。
 

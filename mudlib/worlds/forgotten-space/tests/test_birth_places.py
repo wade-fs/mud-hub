@@ -160,7 +160,7 @@ async def run_all_tests():
 
     print("🚀 啟動 forgotten-space 伺服器...")
     server = subprocess.Popen(
-        ["./bin/mudscript", "-common", "mudlib/common", "-mudlib", "mudlib/worlds/forgotten-space", "-master", "master.c", "-hub", "none"],
+        ["./bin/mudhub", "-common", "mudlib/common", "-mudlib", "mudlib/worlds/forgotten-space", "-master", "master.c", "-hub", "none"],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True

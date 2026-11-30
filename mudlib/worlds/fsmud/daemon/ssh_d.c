@@ -43,7 +43,7 @@ void start_session(object player, string target_mudlib) {
     player->set_temp("ssh_pending", session_id);
     player->set_temp("ssh_target", target_mudlib);
     
-    tell_object(player, "$HIM$[Fantasy Space] $NOR$" + "正在請求連線至 " + target_mudlib + "...\n");
+    tell_object(player, "$HIM$[源流福爾摩沙] $NOR$" + "正在請求連線至 " + target_mudlib + "...\n");
 
     string payload = player->query_id() + "|" + player->query_name();
     string msg = "fs_session|" + FS_MUDLIB_ID + "|" + target_mudlib + "|connect|" + session_id + "|" + payload;
@@ -72,7 +72,7 @@ void client_send_disconnect(object player) {
     player->delete_temp("ssh_session_id");
     player->delete_temp("ssh_pending");
     player->delete_temp("ssh_target");
-    tell_object(player, "$HIM$[Fantasy Space] $NOR$" + "連線已關閉，你回到了現實。\n");
+    tell_object(player, "$HIM$[源流福爾摩沙] $NOR$" + "連線已關閉，你回到了現實。\n");
 }
 
 // ──────────────────────────────────────────────────────────
@@ -124,7 +124,7 @@ void receive_fs_session(string content) {
         if (player && player->query_temp("ssh_pending") == session_id) {
             player->delete_temp("ssh_pending");
             player->set_temp("ssh_session_id", session_id);
-            tell_object(player, "$HIM$[Fantasy Space] $NOR$" + "連線成功！你已登臨異界！\n\n");
+            tell_object(player, "$HIM$[源流福爾摩沙] $NOR$" + "連線成功！你已登臨異界！\n\n");
             if (payload != "") tell_object(player, payload + "\n");
         }
         return;

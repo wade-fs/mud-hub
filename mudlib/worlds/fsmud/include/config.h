@@ -83,10 +83,10 @@
 #define MASTER_FILE     "/master.c"
 #define ISSUE_FILE      "/etc/issue"
 
-// ── Fantasy Space P2P 識別 ─────────────────────────────
+// ── 源流福爾摩沙 P2P 識別 ─────────────────────────────
 // mudlib 名稱：英文單字，最多四個，總長最多64字母
-// 識別字格式：以點分隔，例如 "fantasy.space"
-// 玩家 identity 格式：username@mudlib_id，例如 wade@fantasy.space
+// 識別字格式：以點分隔，例如 "formosa.saga"
+// 玩家 identity 格式：username@mudlib_id，例如 wade@formosa.saga
 // 跨服協議使用的是「伺服器身分」（可改名），不是 manifest 的 mudlib_id
 #define FS_MUDLIB_NAME   (load_object("/secure/system_d")->query_server_name())
 #define FS_MUDLIB_ID     (load_object("/secure/system_d")->query_server_id())

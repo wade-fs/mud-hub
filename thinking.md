@@ -1,4 +1,4 @@
-# MudScript 多世界平台與聯邦網路架構藍圖
+# MudHub 多世界平台與聯邦網路架構藍圖
 
 > 文件版本：v0.3（Implementation Blueprint）  
 > 文件狀態：以現有程式碼為基準之實作藍圖  
@@ -8,7 +8,7 @@
 
 # 1. 專案定位與設計原則
 
-MudScript 是一套 **Web 優先、多世界共存、可聯邦互通** 的 MUD 平台。
+MudHub 是一套 **Web 優先、多世界共存、可聯邦互通** 的 MUD 平台。
 
 本版藍圖從早期的概念提案收斂為**可直接指導實作的架構**：保留原本去中心化、世界各自獨立的核心理念，並對齊目前已落地的 `mudlib/common/` + `mudlib/worlds/*` 結構與 k8s 部署限制。
 
@@ -71,7 +71,7 @@ MudScript 是一套 **Web 優先、多世界共存、可聯邦互通** 的 MUD �
                        HTTPS / WSS (https://mud.1li.tw)
                                      │
                  ┌───────────────────┴───────────────────┐
-                 │         MudScript Gateway (Go)        │
+                 │         MudHub Gateway (Go)        │
                  │  - 統一 WebUI (mudlib/common/web/static)│
                  │  - World Registry (掃描 worlds/*/manifest.json)
                  │  - Session Router (/ws -> world_id)   │

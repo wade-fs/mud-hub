@@ -150,7 +150,7 @@ def validate_world(world_id: str) -> tuple[list[str], list[str]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate a MudScript world directory.")
+    parser = argparse.ArgumentParser(description="Validate a MudHub world directory.")
     parser.add_argument("world_id", help="World directory name under mudlib/worlds/")
     args = parser.parse_args()
 

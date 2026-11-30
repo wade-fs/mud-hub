@@ -1,6 +1,6 @@
-# MudScript Built-in Functions (Efuns) 完整參考手冊
+# MudHub Built-in Functions (Efuns) 完整參考手冊
 
-本文檔詳盡列出了 MudScript 引擎中所有可用的內建函式 (Efuns)。
+本文檔詳盡列出了 MudHub 引擎中所有可用的內建函式 (Efuns)。
 
 ## 1. 型別判斷 (Predicates)
 

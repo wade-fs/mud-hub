@@ -28,9 +28,9 @@ K8S_DOCKERFILE ?= Dockerfile.mud
 K8S_DIR ?= $(HOME)/src/Simba/k8s
 K8S_MANIFEST ?= tenants/wade/mud.yaml
 
-.PHONY: all clean clean-txt test test-go test-driver test-fs test-fsmud fsmud fsmud.exe mud mud.exe mudscript mudscript.exe run-mud run-fs push push-github k8s-build k8s-push k8s log
+.PHONY: all clean clean-txt test test-go test-driver test-fs test-fsmud fsmud fsmud.exe mud mud.exe mudhub mudhub.exe run-mud run-fs push push-github k8s-build k8s-push k8s log
 
-all: mud mud.exe mudscript mudscript.exe fsmud fsmud.exe
+all: mud mud.exe mudhub mudhub.exe fsmud fsmud.exe
 
 # 🚀 推送到 GitHub (乾淨的原始碼)
 push-github:
@@ -67,7 +67,7 @@ fsmud: $(OUT)
 	@cd mudos && $(GO_EXE) mod tidy && $(COMMON_ENV) $(GO_EXE) build $(GO_FLAGS) -o $(OUT)/$@ ./cmd/fsmud
 	@ls -l $(OUT)/$@
 
-mudscript: $(OUT)
+mudhub: $(OUT)
 	@echo "🔨 Building $@ (Linux Pure)..."
 	@cd mudos && $(GO_EXE) mod tidy && $(COMMON_ENV) $(GO_EXE) build $(GO_FLAGS) -o $(OUT)/$@ ./cmd/fsmud
 	@ls -l $(OUT)/$@
@@ -83,7 +83,7 @@ fsmud.exe: $(OUT)
 	@cd mudos && $(GO_EXE) mod tidy && $(ENVW) $(GO_EXE) build $(GO_FLAGS) -o $(OUT)/$@ ./cmd/fsmud
 	@ls -l $(OUT)/$@
 
-mudscript.exe: $(OUT)
+mudhub.exe: $(OUT)
 	@echo "🔨 Building $@ (Windows Pure)..."
 	@cd mudos && $(GO_EXE) mod tidy && $(ENVW) $(GO_EXE) build $(GO_FLAGS) -o $(OUT)/$@ ./cmd/fsmud
 	@ls -l $(OUT)/$@
@@ -98,23 +98,23 @@ test-go:
 	@echo "🧪 Running MudOS Go unit & gateway tests..."
 	@cd mudos && $(GO_EXE) test -race ./...
 
-test-driver: mudscript
-	@echo "🧪 Running MudScript Core Tests on driver in isolation..."
-	@MUD_TEST_MODE=1 $(OUT)/mudscript -platform-auth=false -mudlib testlib -master master.c --hub none 2>&1 | tee test-driver.txt
+test-driver: mudhub
+	@echo "🧪 Running MudHub Core Tests on driver in isolation..."
+	@MUD_TEST_MODE=1 $(OUT)/mudhub -platform-auth=false -mudlib testlib -master master.c --hub none 2>&1 | tee test-driver.txt
 
 test: test-driver
 
 # 正常執行伺服器
 run-mud: log
 	@ [ ! -f bin/mud ] && make mud || true
-	@echo "🌐 Starting MudScript Multi-World Gateway..."
+	@echo "🌐 Starting MudHub Multi-World Gateway..."
 	@ ./bin/mud -worlds mudlib/worlds -common mudlib/common -data data --hub none 2>&1 | tee log/run-mud.txt
 
 # 正常執行 Legacy FS 伺服器
 run-fs: log
-	@ [ ! -f bin/mudscript ] && make mudscript || true
-	@echo "🚀 Starting Legacy FS MudScript Server..."
-	@ ./bin/mudscript -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy 2>&1 | tee log/run-fs.txt
+	@ [ ! -f bin/mudhub ] && make mudhub || true
+	@echo "🚀 Starting Legacy FS MudHub Server..."
+	@ ./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy 2>&1 | tee log/run-fs.txt
 
 # 執行 Legacy FS 登入測試
 test-fs: log

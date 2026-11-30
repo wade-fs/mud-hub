@@ -27,7 +27,7 @@ void create() {
     ::create();
     load_world_manifest();
 
-    string wname = world_manifest["name"] ? world_manifest["name"] : "MudScript World";
+    string wname = world_manifest["name"] ? world_manifest["name"] : "MudHub World";
     write("=====================================================\n");
     write("  《" + wname + "》Master Object 啟動成功\n");
     write("=====================================================\n");
