@@ -26,6 +26,8 @@ type DriverConfig struct {
 	DataPath        string // 可讀寫的 /data 目錄實體路徑 (未設定時退回 MudLibPath/data)
 	LogPath         string // 可讀寫的 /log 目錄實體路徑 (未設定時若 DataPath 存在則用 DataPath/log)
 	MasterFile      string
+	// ReadOnlyCode 禁止寫入 /data 與 /log 以外的路徑（上傳世界不可改自己的程式）
+	ReadOnlyCode bool
 	HeartBeatTick   time.Duration
 	CleanUpInterval time.Duration // 🚀 新增：垃圾回收間隔
 	EmbeddedFS      fs.FS
@@ -170,6 +172,24 @@ func (d *Driver) Exec(fn func()) {
 	d.execMu.Lock()
 	defer d.execMu.Unlock()
 	fn()
+}
+
+// ExecSoon 與 Exec 相同，但最多等待 wait。逾時回傳 false，fn 仍會在鎖釋放後於背景執行。
+// 供伺服器啟動流程使用：一個卡住的世界不得讓整個伺服器起不來。
+func (d *Driver) ExecSoon(wait time.Duration, fn func()) bool {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		d.Exec(fn)
+	}()
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 // FindObject 尋找指定路徑的藍圖物件

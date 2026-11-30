@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,6 +37,8 @@ func run() error {
 	logDir := flag.String("log", "", "root writable log directory (defaults to <data>/<world_id>/log)")
 	master := flag.String("master", "master.c", "master object path inside each world")
 	staticDir := flag.String("static", "web", "unified static web directory (defaults to web, fallback web/static)")
+	uploadedDir := flag.String("uploaded-worlds", "", "directory of uploaded worlds, e.g. <data>/worlds; empty (default) loads none")
+	disabled := flag.String("disable-worlds", "", "comma separated world IDs that must not be loaded")
 	flag.Parse()
 
 	log.Printf("🌐 正在啟動 MudHub Multi-World Gateway (worlds=%s, common=%s, data=%s)...", *worldsDir, *commonDir, *dataDir)
@@ -47,6 +50,8 @@ func run() error {
 		LogDir:          *logDir,
 		MasterFile:      *master,
 		CleanUpInterval: 5 * time.Minute,
+		UploadedDir:     *uploadedDir,
+		DisabledWorlds:  strings.FieldsFunc(*disabled, func(r rune) bool { return r == ',' || r == ' ' }),
 	})
 	if err != nil {
 		return fmt.Errorf("無法啟動世界註冊表: %w", err)

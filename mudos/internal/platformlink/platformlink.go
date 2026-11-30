@@ -64,6 +64,9 @@ func splitList(s string) []string {
 	return out
 }
 
+// startupLockWait 是啟動時等待單一世界執行鎖的上限
+const startupLockWait = 5 * time.Second
+
 // Start 套用來源檢查；啟用平台認證時另外開啟帳號服務。須在接受連線之前呼叫。
 func Start(cfg Config) (*Service, error) {
 	s := &Service{origin: signaling.OriginPolicy(splitList(cfg.AllowedOrigins)), trigger: make(chan struct{}, 1)}
@@ -119,12 +122,15 @@ func Start(cfg Config) (*Service, error) {
 			continue
 		}
 		drv, worldID := rt.Driver(), manifest.WorldID
-		drv.Exec(func() {
+		bound := drv.ExecSoon(startupLockWait, func() {
 			drv.Platform = &driver.PlatformCharacters{
 				Character: func(account string) (string, error) { return store.Character(account, worldID) },
 				Bind:      func(account, character string) error { return store.BindCharacter(account, worldID, character) },
 			}
 		})
+		if !bound {
+			log.Printf("⚠️ 世界 %s 忙碌中，平台角色功能待它空出後啟用；伺服器照常啟動", worldID)
+		}
 	}
 
 	cfg.Hub.RequireAuth(func(token string) (signaling.Account, bool) {

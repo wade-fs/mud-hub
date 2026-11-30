@@ -26,6 +26,12 @@ type Config struct {
 	MasterFile      string
 	HeartBeatTick   time.Duration
 	CleanUpInterval time.Duration
+	// UploadedDir 是上傳世界目錄（見 internal/worldstore）；空字串表示不載入任何上傳世界
+	UploadedDir string
+	// DisabledWorlds 是不載入的 world_id
+	DisabledWorlds []string
+	// UploadedStartTimeout 是單一上傳世界的啟動時間上限；0 使用預設值
+	UploadedStartTimeout time.Duration
 }
 
 // Registry 管理所有已啟動的世界實例
@@ -110,8 +116,24 @@ func (r *Registry) StopAll() {
 	}
 }
 
-// loadWorld 載入單一世界並註冊。目錄內沒有 manifest.json 時視為非世界目錄，直接略過。
-func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, cleanUp time.Duration) (err error) {
+// worldSpec 描述一個要啟動的世界
+type worldSpec struct {
+	manifest manifest.Manifest
+	dir      string
+	// dirName 是身分紀錄使用的世界目錄名稱
+	dirName string
+	// readOnly 禁止世界寫入自己的程式目錄
+	readOnly bool
+	// timeout 大於 0 時限制啟動時間
+	timeout time.Duration
+}
+
+// loadBuiltin 載入映像中的一個世界。目錄內沒有 manifest.json 時視為非世界目錄，直接略過。
+func loadBuiltin(reg *Registry, cfg Config, worldDir, dirName, masterFile string, cleanUp time.Duration) error {
+	if slices.Contains(cfg.DisabledWorlds, dirName) {
+		log.Printf("⏸️ 略過世界 %s", dirName)
+		return nil
+	}
 	mf, err := manifest.Load(worldDir, dirName)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -119,6 +141,12 @@ func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, 
 		}
 		return err
 	}
+	return loadWorld(reg, cfg, worldSpec{manifest: mf, dir: worldDir, dirName: dirName}, masterFile, cleanUp)
+}
+
+// loadWorld 啟動單一世界並註冊
+func loadWorld(reg *Registry, cfg Config, spec worldSpec, masterFile string, cleanUp time.Duration) error {
+	mf := spec.manifest
 	worldID := mf.WorldID
 	for _, warning := range mf.Warnings {
 		log.Printf("⚠️ 世界 [%s]: %s", worldID, warning)
@@ -138,47 +166,85 @@ func loadWorld(reg *Registry, cfg Config, worldDir, dirName, masterFile string, 
 
 	// 必須在 driver.New 之前檢查：它會建立資料目錄
 	if dataPath != "" {
-		if err := manifest.CheckIdentity(mf, dirName, dataPath, cfg.DataDir); err != nil {
+		if err := manifest.CheckIdentity(mf, spec.dirName, dataPath, cfg.DataDir); err != nil {
 			return err
 		}
 	}
 
-	var drv *driver.Driver
-	defer func() {
-		if rec := recover(); rec != nil {
-			err = fmt.Errorf("panic while loading world %s: %v", worldID, rec)
-		}
-		if err != nil && drv != nil {
-			drv.Stop()
-		}
-	}()
-
-	drv = driver.New(driver.DriverConfig{
-		MudLibPath:      worldDir,
+	log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", worldID, mf.Name, spec.dir, dataPath)
+	drv, err := startDriver(driver.DriverConfig{
+		MudLibPath:      spec.dir,
 		CommonPath:      cfg.CommonDir,
 		DataPath:        dataPath,
 		LogPath:         logPath,
 		MasterFile:      masterFile,
 		HeartBeatTick:   cfg.HeartBeatTick,
 		CleanUpInterval: cleanUp,
+		ReadOnlyCode:    spec.readOnly,
 		// 單一世界不得結束整個 Gateway 程序
 		OnShutdown: func(exitCode int) {
 			log.Printf("🛡️ [Gateway:%s] 已拒絕 shutdown(%d)：Gateway 模式下世界不可關閉伺服器程序", worldID, exitCode)
 		},
-	})
-
-	log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", worldID, mf.Name, worldDir, dataPath)
-	if err := drv.Start(); err != nil {
-		return fmt.Errorf("start world %s: %w", worldID, err)
+	}, worldID, spec.timeout)
+	if err != nil {
+		return err
 	}
 
 	if dataPath != "" {
-		if err := manifest.SaveIdentity(mf, dirName, dataPath); err != nil {
+		if err := manifest.SaveIdentity(mf, spec.dirName, dataPath); err != nil {
+			drv.Stop()
 			return fmt.Errorf("save world identity %s: %w", worldID, err)
 		}
 	}
 
-	return reg.Register(NewDriverRuntime(mf, drv, worldDir))
+	if err := reg.Register(NewDriverRuntime(mf, drv, spec.dir)); err != nil {
+		drv.Stop()
+		return err
+	}
+	return nil
+}
+
+// startDriver 建立並啟動 Driver。timeout 大於 0 時逾時即放棄，之後若啟動完成則立刻停止。
+func startDriver(config driver.DriverConfig, worldID string, timeout time.Duration) (*driver.Driver, error) {
+	type result struct {
+		drv *driver.Driver
+		err error
+	}
+	start := func() (res result) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				res.err = fmt.Errorf("panic while loading world %s: %v", worldID, rec)
+			}
+			if res.err != nil && res.drv != nil {
+				res.drv.Stop()
+				res.drv = nil
+			}
+		}()
+		res.drv = driver.New(config)
+		if err := res.drv.Start(); err != nil {
+			res.err = fmt.Errorf("start world %s: %w", worldID, err)
+		}
+		return res
+	}
+	if timeout <= 0 {
+		res := start()
+		return res.drv, res.err
+	}
+	done := make(chan result, 1)
+	go func() { done <- start() }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case res := <-done:
+		return res.drv, res.err
+	case <-timer.C:
+		go func() {
+			if res := <-done; res.drv != nil {
+				res.drv.Stop()
+			}
+		}()
+		return nil, fmt.Errorf("%w: 世界 %s 超過 %s", errStartTimeout, worldID, timeout)
+	}
 }
 
 // LoadWorlds 掃描 WorldsDir/*/manifest.json，為每個世界建立獨立 Driver 並啟動
@@ -210,10 +276,14 @@ func LoadWorlds(cfg Config) (*Registry, error) {
 
 		worldDir := filepath.Join(cfg.WorldsDir, dirName)
 		// 單一世界載入失敗只略過該世界，不影響其他世界
-		if err := loadWorld(reg, cfg, worldDir, dirName, masterFile, cleanUp); err != nil {
+		if err := loadBuiltin(reg, cfg, worldDir, dirName, masterFile, cleanUp); err != nil {
 			log.Printf("❌ 略過世界目錄 %s: %v", worldDir, err)
 			failures = append(failures, fmt.Errorf("%s: %w", dirName, err))
 		}
+	}
+
+	if cfg.UploadedDir != "" {
+		loadUploaded(reg, cfg, masterFile, cleanUp)
 	}
 
 	if len(reg.order) == 0 {

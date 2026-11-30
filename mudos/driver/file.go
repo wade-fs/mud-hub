@@ -164,6 +164,9 @@ func (d *Driver) ResolveWritePath(virtualPath string) (confine.Path, error) {
 		}
 		return confine.New(baseDir, rel)
 	}
+	if d.Config.ReadOnlyCode {
+		return confine.Path{}, fmt.Errorf("這個世界的程式是唯讀的: %s", virtualPath)
+	}
 	if !isWithinBase(d.Config.MudLibPath, filepath.Join(d.Config.MudLibPath, relPath)) {
 		return confine.Path{}, fmt.Errorf("chroot violation: %s", virtualPath)
 	}

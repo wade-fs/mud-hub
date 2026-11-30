@@ -88,6 +88,9 @@ func Load(worldDir, dirName string) (Manifest, error) {
 	return m, nil
 }
 
+// ValidWorldID 回報 id 是否符合新版 manifest 的 world_id 規則
+func ValidWorldID(id string) bool { return worldIDPattern.MatchString(id) }
+
 // Parse 解析並驗證 manifest 內容
 func Parse(raw []byte, dirName string) (Manifest, error) {
 	var m Manifest

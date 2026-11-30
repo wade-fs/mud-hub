@@ -63,6 +63,9 @@ type Service struct {
 	nodeID string // 本機節點 ID；未啟用跨服通訊時為空
 }
 
+// startupLockWait 是啟動時等待單一世界執行鎖的上限
+const startupLockWait = 5 * time.Second
+
 // Start 依選項啟動 Hub 與節點，並讓各世界的 federation_chat 可用
 func Start(cfg Config) (*Service, error) {
 	s := &Service{}
@@ -167,7 +170,12 @@ func (s *Service) connect(cfg Config) error {
 	name := cfg.Name
 	if name == "" && len(cfg.Worlds) > 0 {
 		drv := cfg.Worlds[0].Driver()
-		drv.Exec(func() { name = drv.ServerID() })
+		named := make(chan string, 1)
+		drv.ExecSoon(startupLockWait, func() { named <- drv.ServerID() })
+		select {
+		case name = <-named:
+		default: // 世界忙碌中：不等它
+		}
 	}
 
 	// OnlineCount 不需要世界執行鎖，卡住的世界不會擋住公告
@@ -219,7 +227,7 @@ func noColor(s string) string { return strings.ReplaceAll(s, "$", "＄") }
 func (s *Service) wire(hub *signaling.Hub, rt gateway.WorldRuntime) {
 	drv := rt.Driver()
 	worldID := rt.Manifest().WorldID
-	drv.Exec(func() {
+	drv.ExecSoon(startupLockWait, func() {
 		drv.FederationChat = func(sender, text string) bool {
 			sender = federation.CleanText(sender, federation.MaxSenderRunes)
 			text = federation.CleanText(text, federation.MaxChatRunes)
