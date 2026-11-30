@@ -23,15 +23,12 @@ GO_FLAGS := -ldflags="-s -w"
 COMMON_ENV := CGO_CFLAGS="-Wno-return-local-addr"
 ENVW := $(COMMON_ENV) CGO_ENABLED=1 GOOS=windows GOARCH=amd64 CC="x86_64-w64-mingw32-gcc -fno-stack-protector -D_FORTIFY_SOURCE=0 -lssp"
 
-K8S_DOCKER_IMAGE ?= wadefs/forgotten-space:latest
-K8S_DOCKERFILE ?= Dockerfile.forgotten-space
-HUB_DOCKER_IMAGE ?= wadefs/mud-hub:latest
-HUB_DOCKERFILE ?= Dockerfile.hub
+K8S_DOCKER_IMAGE ?= wadefs/mud-hub:latest
+K8S_DOCKERFILE ?= Dockerfile.mud
 K8S_DIR ?= $(HOME)/src/Simba/k8s
 K8S_MANIFEST ?= tenants/wade/mud.yaml
-K8S_HUB_MANIFEST ?= tenants/wade/hub.yaml
 
-.PHONY: all clean clean-txt test test-go test-driver test-fs test-fsmud fsmud fsmud.exe mud mud.exe mudscript mudscript.exe run-mud run-fs push push-github k8s-build k8s-push k8s hub-build hub-push hub log
+.PHONY: all clean clean-txt test test-go test-driver test-fs test-fsmud fsmud fsmud.exe mud mud.exe mudscript mudscript.exe run-mud run-fs push push-github k8s-build k8s-push k8s log
 
 all: mud mud.exe mudscript mudscript.exe fsmud fsmud.exe
 
@@ -40,7 +37,7 @@ push-github:
 	@echo "📤 Pushing to origin (GitHub)..."
 	@git push origin main
 
-# 🚀 建置、推送 K8s (Forgotten Space) Docker image 並發 PR 更新 mud.yaml
+# 🚀 建置、推送 K8s (多世界 Gateway) Docker image 並發 PR 更新 mud.yaml
 k8s-build:
 	@echo "🐳 Building K8s Docker image $(K8S_DOCKER_IMAGE) using $(K8S_DOCKERFILE) (commit $(COMMIT))..."
 	@docker build --build-arg MUD_COMMIT=$(COMMIT) -f $(K8S_DOCKERFILE) -t $(K8S_DOCKER_IMAGE) .
@@ -53,22 +50,6 @@ k8s: k8s-push
 	@K8S_DOCKER_IMAGE="$(K8S_DOCKER_IMAGE)" \
 	 K8S_DIR="$(K8S_DIR)" \
 	 K8S_MANIFEST="$(K8S_MANIFEST)" \
-	 MUD_COMMIT="$(COMMIT)" \
-	 bash scripts/k8s-pr.sh
-
-# 🚀 建置、推送 Hub Docker image 並發 PR 更新 hub.yaml
-hub-build:
-	@echo "🐳 Building Hub Docker image $(HUB_DOCKER_IMAGE) using $(HUB_DOCKERFILE) (commit $(COMMIT))..."
-	@docker build --build-arg MUD_COMMIT=$(COMMIT) -f $(HUB_DOCKERFILE) -t $(HUB_DOCKER_IMAGE) .
-
-hub-push: hub-build
-	@echo "📤 Pushing $(HUB_DOCKER_IMAGE) to Docker Hub..."
-	@docker push $(HUB_DOCKER_IMAGE)
-
-hub: hub-push
-	@K8S_DOCKER_IMAGE="$(HUB_DOCKER_IMAGE)" \
-	 K8S_DIR="$(K8S_DIR)" \
-	 K8S_MANIFEST="$(K8S_HUB_MANIFEST)" \
 	 MUD_COMMIT="$(COMMIT)" \
 	 bash scripts/k8s-pr.sh
 

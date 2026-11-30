@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-K8S_DOCKER_IMAGE="${K8S_DOCKER_IMAGE:-wadefs/forgotten-space:latest}"
+K8S_DOCKER_IMAGE="${K8S_DOCKER_IMAGE:-wadefs/mud-hub:latest}"
 K8S_DIR="${K8S_DIR:-$HOME/src/Simba/k8s}"
 K8S_MANIFEST="${K8S_MANIFEST:-tenants/wade/mud.yaml}"
 MUD_COMMIT="${MUD_COMMIT:-$(git rev-parse --short=8 HEAD)}"
@@ -85,7 +85,7 @@ if git -C "${K8S_DIR}" diff --quiet "${K8S_MANIFEST}"; then
 fi
 
 git -C "${K8S_DIR}" add "${K8S_MANIFEST}"
-git -C "${K8S_DIR}" commit -m "chore(mud): update forgotten-space image (${MUD_COMMIT})"
+git -C "${K8S_DIR}" commit -m "chore(mud): update mud-hub image (${MUD_COMMIT})"
 
 echo "📤 Pushing branch ${BRANCH} to origin..."
 git -C "${K8S_DIR}" push -u origin "${BRANCH}"
@@ -125,10 +125,10 @@ if not token:
 
 head = f"{fork_owner}:{branch}" if fork_owner and fork_owner != upstream_repo.split("/", 1)[0] else branch
 payload = {
-    "title": f"chore(mud): update forgotten-space image ({commit})",
+    "title": f"chore(mud): update mud-hub image ({commit})",
     "head": head,
     "base": "main",
-    "body": f"Update `{image_ref}` from `mudscript` commit `{commit}`.",
+    "body": f"Update `{image_ref}` from `mud-hub` commit `{commit}`.",
 }
 
 req = Request(
