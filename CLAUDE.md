@@ -26,7 +26,7 @@ Go 寫的 MUD 引擎，遊戲內容用類 LPC 腳本。一個 gateway 程序承�
 make mud            # 多世界 gateway → bin/mud
 make mudhub         # 單一世界 → bin/mudhub
 make test-go        # Go 測試（含 -race）
-make test-driver    # 引擎核心 LPC 測試（make test 相同），預設埠 18080
+make test-driver    # 引擎核心 LPC 測試（make test 相同），預設埠 28765
 make test-worlds    # 所有世界的靜態檢查與 LPC 測試
 make run-mud        # 本機啟動，http://localhost:8080
 make dist           # Linux / Windows 發行檔；內容取自 HEAD
@@ -34,7 +34,7 @@ make dist           # Linux / Windows 發行檔；內容取自 HEAD
 
 - 改 Go 或 `mudlib/common/` 後，跑 `make test-go`、`make test-driver` 和 `make test-worlds`。只改世界時跑 `make test-worlds`，或 `scripts/test-worlds.sh <id>`（先 `make mudhub`）。
 - 世界專屬檢查放在 `mudlib/worlds/<id>/tests/check.sh`。
-- 世界工具：`python3 mudlib/tools/validate_world.py <id>`，`audit_schema_usage.py`、`traceability_audit.py` 用法相同。
+- 世界工具：`python3 mudlib/tools/validate_world.py <id>`，`audit_schema_usage.py` 用法相同。
 - 測試不要用 8080 埠，使用者的伺服器可能正在執行，不要關閉它。
 - 判斷測試結果要看指令的結束碼。接 `| tee` 會蓋掉失敗狀態。
 
@@ -53,7 +53,7 @@ make dist           # Linux / Windows 發行檔；內容取自 HEAD
 
 ## 內容與版控規則
 
-- `mudlib/worlds/*/chapters/` 是小說：保留在 git，**不打包進 Docker 映像或發行檔**。
+- 世界目錄只放世界運作需要的檔案（給玩家在遊戲內閱讀的文字也算）。小說原稿放在本儲存庫以外，不要加回來。
 - 本機執行會在 `data/`、`log/` 產生檔案。**不要用 `git add -A` 或 `git add .`**，只加入指定的檔案。帳號檔與 `node.key` 不可提交。
 - 提交與推送要等使用者要求。使用者目前直接提交到 `main`。
 - 產品名稱是 **MudHub**（舊稱 MudScript）。刻意保留的舊識別字：federation 簽章前綴 `mudscript-federation-v1`，改了會讓不同版本無法互相驗章。

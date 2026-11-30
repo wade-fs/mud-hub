@@ -7,7 +7,6 @@
   "name": "遺忘的世界",
   "name_en": "THE FORGOTTEN SPACE",
   "start_room": "/d/village/square.c",
-  "chapters_dir": "chapters/",
   "rating": "general",
   "exclude_cmds": [
     "cmd_act.c",

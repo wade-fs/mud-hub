@@ -29,7 +29,6 @@ mudlib/worlds/forgotten-space/
 ├── daemon/                 # 【02 Rules & 03 State】核心常駐守護進程（world_init_d.c + 世界專屬 daemon）
 ├── d/                      # 【03 世界狀態 (World State)】空間階梯地圖網絡（305 間實裝房間）
 ├── quests/                 # 【宣告式任務庫】117 個任務 JSON（main / side / event / epic / loop / tutorial / trial）
-├── chapters/               # 【04 敘事正文 (Novel)】四卷 170 章成書正文、卷導讀、附錄與圖庫（SUMMARY.md）
 ├── docs/                   # 正典問題追蹤、變更日誌與宏觀擴建規格
 ├── data/                   # 雙向同步矩陣（canon_sync_matrix.json）、事件定義與運行存檔
 ├── tests/                  # LPC 核心整合測試與 Python 稽核腳本（tests/quests/）
@@ -63,9 +62,7 @@ MUD_TEST_MODE=1 ./bin/mudhub -common mudlib/common -mudlib mudlib/worlds/forgott
 ```bash
 python3 mudlib/tools/validate_world.py forgotten-space
 python3 mudlib/tools/audit_schema_usage.py forgotten-space
-python3 mudlib/tools/traceability_audit.py forgotten-space
 cd mudlib/worlds/forgotten-space && python3 tests/quests/novel_mud_sync_audit.py
-cd mudlib/worlds/forgotten-space && python3 tests/quests/traceability_audit.py
 cd mudlib/worlds/forgotten-space && python3 tests/quests/quest_audit.py .
 cd mudlib/worlds/forgotten-space && python3 tests/quests/world_liveness_audit.py .
 ```

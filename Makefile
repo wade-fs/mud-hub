@@ -25,9 +25,9 @@ COMMON_ENV := CGO_ENABLED=0
 ENVW := $(COMMON_ENV) GOOS=windows GOARCH=amd64
 
 # 核心測試使用的埠號（避開 run-mud 的 8080）
-TEST_PORT ?= 18080
+TEST_PORT ?= 28765
 
-# 發行包內容：執行檔不內嵌資源，需附上網頁與世界。各世界的 chapters/ 是小說，只納入版控
+# 發行包內容：執行檔不內嵌資源，需附上網頁與世界。範本世界不打包
 DIST_DIR ?= $(TOP)/dist
 DIST_VERSION ?= $(COMMIT)
 DIST_CMDS := mud mudhub platformctl worldctl
@@ -120,7 +120,7 @@ dist: $(DIST_CMDS) $(addsuffix .exe,$(DIST_CMDS))
 	@set -e; for os in linux windows; do \
 	  name=mudhub-$$os-$(DIST_VERSION); stage=$(DIST_DIR)/$$name; \
 	  mkdir -p $$stage/bin; \
-	  git archive -o $(DIST_DIR)/content.tar HEAD -- $(DIST_CONTENT) ':(exclude,glob)mudlib/worlds/*/chapters/**' ':(exclude,glob)mudlib/worlds/_*/**'; \
+	  git archive -o $(DIST_DIR)/content.tar HEAD -- $(DIST_CONTENT) ':(exclude,glob)mudlib/worlds/_*/**'; \
 	  tar -xf $(DIST_DIR)/content.tar -C $$stage; rm $(DIST_DIR)/content.tar; \
 	  ext=; if [ $$os = windows ]; then ext=.exe; fi; \
 	  for c in $(DIST_CMDS); do cp $(OUT)/$$c$$ext $$stage/bin/; done; \

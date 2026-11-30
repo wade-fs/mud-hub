@@ -5,7 +5,6 @@
   "requires": { "driver_api": 1 },
   "name": "新世界範本",
   "start_room": "/rooms/start",
-  "chapters_dir": "chapters/",
   "rating": "general",
   "features": {
     "platform_auth": true,

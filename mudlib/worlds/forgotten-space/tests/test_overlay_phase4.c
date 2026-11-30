@@ -24,7 +24,6 @@ void run_tests(object me) {
     // 2. 共用層檔案透過 Overlay 讀取
     assert_true(file_size("/master.c") > 0, "Overlay 應可讀取 common/master.c");
     assert_true(file_size("/include/mvvm_protocol.h") > 0, "Overlay 應可讀取 common/include/mvvm_protocol.h");
-    assert_true(file_size("/chapters/01_volume1/ch0001.md") > 0, "chapters/ 第一章正典應存在");
 
     // 3. exclude_cmds 避免 common 指令衝突
     object cmdd = load_object(COMMAND_D);

@@ -19,7 +19,7 @@
 | `i18n_overrides` | 選填 | `語系 → 鍵 → 字串` |
 | `start_room` | 選填 | 由 `common/std/login.c` 使用（`validate_world.py` 要求必填） |
 
-其他欄位（如 `exclude_cmds`、`chapters_dir`、`custom_fields`）屬於 MudLib 或工具，Gateway 忽略但不拒絕。
+其他欄位（如 `exclude_cmds`、`custom_fields`）屬於 MudLib 或工具，Gateway 忽略但不拒絕。
 
 舊版格式沿用較寬鬆的 `world_id` 規則（`^[A-Za-z0-9][A-Za-z0-9._-]*$`），缺少時使用目錄名稱。
 
@@ -27,9 +27,9 @@
 
 **新增世界**：`python3 mudlib/tools/new_world.py <world_id> --name <名稱>`，再執行 `make test-worlds`。不需修改 Gateway 程式、建置設定或 CI。
 
-`mudlib/worlds/` 下不以 `_`、`.` 開頭的目錄**都會打包**進正式映像與發行檔（`chapters/` 除外），未完成的世界不要放在這裡提交或部署。
+`mudlib/worlds/` 下不以 `_`、`.` 開頭的目錄**整個打包**進正式映像與發行檔，只放世界運作需要的檔案（給玩家在遊戲內閱讀的文字也算）。小說原稿等素材放在本儲存庫以外。未完成的世界不要放在這裡提交或部署。
 
-`make test-worlds`（`scripts/test-worlds.sh`，CI 也會執行）對每個世界跑 `validate_world.py`、`audit_schema_usage.py`、`traceability_audit.py` 與使用空資料目錄的 LPC 測試。世界若有專屬檢查，放在 `tests/check.sh`，會一併執行。
+`make test-worlds`（`scripts/test-worlds.sh`，CI 也會執行）對每個世界跑 `validate_world.py`、`audit_schema_usage.py` 與使用空資料目錄的 LPC 測試。世界若有專屬檢查，放在 `tests/check.sh`，會一併執行。
 
 ### 網頁面板
 

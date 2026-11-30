@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 《遺忘的世界》敘事—代碼雙向同步稽核工具 (Narrative <-> Mudlib Sync Audit)
-- 核驗四卷 170 章小說正文（article/）與卷首導讀、大事紀年表完整性
+- 核驗任務地點都能對應到實房
 - 核驗 data/canon_sync_matrix.json 中宣告的每一個任務 ID、房間路徑、物證/遺物檔案是否真實存在
 - 核驗感官介面、主動出示/互相印證/污染與偽造、五器多階段校驗、傳聞扭曲、資格區隔、宣告式動作規則與歷史回放命令是否齊備
 - 若本機存在 narrative/ 或透過 --narrative-dir 指定外部小說設計 Repo，亦同步檢核 EV 連續性與映射表統計；否則自動略過已移至外部小說 Repo 的 narrative/ 設計檔連結與檢核
@@ -55,7 +55,6 @@ def run_docs_lint(root_dir, errors, warnings, room_count, quest_count, narrative
     2. 檢查現行參考文件是否殘留已淘汰原型房名或 /d/mountain/ 目錄漂移
     3. （當掛載 narrative_dir 時）檢查 EV2xx / EV3xx / EV4xx 事件編號連續性
     4. （當掛載 narrative_dir 時）核對架構映射總表房數/任務數；一律掃描全數房間房描 15-gram 跨房重複度
-    5. 掃描 article/ 全四卷正文章節禁用現代科技詞彙
     """
     md_files = sorted(glob.glob(os.path.join(root_dir, "**", "*.md"), recursive=True))
     link_pattern = re.compile(r'\[[^\]]+\]\(([^)\s]+)\)')
@@ -171,57 +170,12 @@ def run_docs_lint(root_dir, errors, warnings, room_count, quest_count, narrative
             f"[docs_lint:room_template] 發現 {len(repeated_clusters)} 組 15-gram 在 >=3 間房重複（最高 {top_cnt} 房：'{top_gram}'）"
         )
 
-    # 5. 正文章節現代科技禁詞掃描 (Q5 拍板：只禁現代科幻/資訊/工業用語，保留武俠/修仙/傳統遊戲詞彙)
-    tech_banned_common = (
-        ("電池", re.compile(r"電池")),
-        ("熱插拔", re.compile(r"熱插拔")),
-        ("格式化", re.compile(r"格式化")),
-        ("代碼", re.compile(r"代碼")),
-        ("電流", re.compile(r"電流")),
-        ("數據", re.compile(r"數據")),
-        ("AI", re.compile(r"\bAI\b")),
-        ("BUFF", re.compile(r"\bBUFF\b")),
-        ("電源", re.compile(r"電源(?!晶柱)")),
-    )
-    v4_extra_banned = (("電源", re.compile(r"電源")),)
-    ch_root = "chapters" if os.path.isdir(os.path.join(root_dir, "chapters")) else "article"
-    for ch_path in sorted(glob.glob(os.path.join(root_dir, f"{ch_root}/0*_volume*/ch*.md"))):
-        rel_ch = os.path.relpath(ch_path, root_dir)
-        ch_txt = open(ch_path, encoding="utf-8", errors="replace").read()
-        patterns = tech_banned_common + (v4_extra_banned if "/04_volume4/" in rel_ch or "/volume4/" in rel_ch else ())
-        for label, pat in patterns:
-            if pat.search(ch_txt):
-                errors.append(f"[docs_lint:tech_jargon] {rel_ch} 出現禁用現代科技詞彙：{label}")
-
     return checked_links, skipped_external_narrative_links
 
 
 def main():
     errors = []
     warnings = []
-
-    # 1. 檢查一至四卷完整章節與卷導讀完整性
-    vol_mapping = {
-        "volume1": ("01_volume1", 38),
-        "volume2": ("02_volume2", 44),
-        "volume3": ("03_volume3", 44),
-        "volume4": ("04_volume4", 44),
-    }
-    total_chapters = 0
-    vol_counts = {}
-    ch_root = "chapters" if os.path.isdir(os.path.join(ROOT, "chapters")) else "article"
-    for vol, (dir_name, expected_cnt) in vol_mapping.items():
-        ch_files = sorted(glob.glob(os.path.join(ROOT, f"{ch_root}/{dir_name}/ch*.md")))
-        vol_counts[vol] = len(ch_files)
-        total_chapters += len(ch_files)
-        if len(ch_files) != expected_cnt:
-            errors.append(f"[{vol}] 章節數量不符：預期 {expected_cnt}，實際 {len(ch_files)}")
-        recap_path = os.path.join(ROOT, f"{ch_root}/{dir_name}/00_intro.md")
-        if not os.path.exists(recap_path):
-            errors.append(f"[{vol}] 缺少本卷導讀 00_intro.md")
-
-    if not os.path.exists(os.path.join(ROOT, f"{ch_root}/appendix/chronicle.md")):
-        errors.append("[appendix] 缺少四卷大事紀年表 chronicle.md")
 
     # 2. 載入所有任務 ID
     quest_ids = set()
@@ -234,6 +188,32 @@ def main():
                 quest_ids.add(data["id"])
         except Exception as exc:
             errors.append(f"[JSON 解析失敗] {qf}: {exc}")
+
+    # 任務的每個 location 都要能對應到 d/**/*.c 實房
+    def quest_locations(obj):
+        if isinstance(obj, dict):
+            for key, value in obj.items():
+                if key == "location" and isinstance(value, str):
+                    yield value
+                else:
+                    yield from quest_locations(value)
+        elif isinstance(obj, list):
+            for value in obj:
+                yield from quest_locations(value)
+
+    room_paths = [
+        "/" + os.path.relpath(p, ROOT).replace(os.sep, "/")
+        for p in glob.glob(os.path.join(ROOT, "d", "**", "*.c"), recursive=True)
+    ]
+    for qf in quest_files:
+        try:
+            with open(qf, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            continue  # 上面已回報
+        for loc in sorted(set(quest_locations(data))):
+            if not any(loc in rp for rp in room_paths):
+                errors.append(f"[quest_room] 任務 {data.get('id', qf)} location={loc} 找不到對應房間")
 
     # 3. 檢查 data/canon_sync_matrix.json 雙向對照矩陣與 docs/CANON_CHANGELOG.md
     matrix_path = os.path.join(ROOT, "data/canon_sync_matrix.json")
@@ -353,7 +333,6 @@ def main():
     print("=" * 72)
     print("《遺忘的世界》敘事—代碼雙向同步稽核報告 (Novel <-> Mudlib Sync Matrix)")
     print("=" * 72)
-    print(f"  ・已核驗小說章節總數 : {total_chapters} 章 (Vol.1: {vol_counts.get('volume1', 0)}, Vol.2: {vol_counts.get('volume2', 0)}, Vol.3: {vol_counts.get('volume3', 0)}, Vol.4: {vol_counts.get('volume4', 0)})")
     print(f"  ・已核驗實體房間總數 : {len(all_rooms)} 間 ｜ 庶民 NPC：{len(folk_npcs)} 名")
     print(f"  ・已核驗章節追蹤矩陣 : {matrix_acts} 個故事幕次節點 (data/canon_sync_matrix.json)")
     print(f"  ・已核驗宣告式任務數 : {len(quest_files)} 個 JSON 任務定義")
@@ -361,7 +340,7 @@ def main():
     if narrative_dir:
         print(f"  ・Docs Lint 檢核項目 : {checked_links} 條相對連結 / 過時房名 / EV 連續 / 映射表統計 / 15-gram 重複度")
     else:
-        print(f"  ・Docs Lint 檢核項目 : {checked_links} 條庫內相對連結 / 過時房名 / 15-gram 重複度 / 禁詞掃描")
+        print(f"  ・Docs Lint 檢核項目 : {checked_links} 條庫內相對連結 / 過時房名 / 15-gram 重複度")
         print(f"  ・外部設計檔檢核狀態 : narrative/ 已移至小說 Repo（略過 {skipped_ext_links} 條跨 Repo 連結及 EV/映射表檢核，可用 --narrative-dir 啟用）")
     print(f"  ・核心體驗與機制接線 : OK (cmd_present/chronicle/set + 宣告式規則 + 五器校驗)")
     print("-" * 72)

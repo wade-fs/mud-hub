@@ -5,7 +5,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-TEST_PORT="${TEST_PORT:-18080}"
+TEST_PORT="${TEST_PORT:-28765}"
 TIMEOUT="${WORLD_TEST_TIMEOUT:-600}"
 export PYTHONDONTWRITEBYTECODE=1
 
@@ -55,7 +55,7 @@ for id in "${worlds[@]}"; do
         continue
     fi
 
-    for tool in validate_world audit_schema_usage traceability_audit; do
+    for tool in validate_world audit_schema_usage; do
         step "$tool" python3 "mudlib/tools/$tool.py" "$id"
     done
 
