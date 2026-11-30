@@ -42,18 +42,18 @@ MudHub 是一個基於 Go 語言實作的高效能 MUD (Multi-User Dungeon) 引�
 統一的進入點讓您能透過參數自由切換 Mudlib。
 
 ```bash
-# 選項 1：執行標準的現代 MUD
-./bin/fsmud
+# 選項 1：一個伺服器提供所有世界（建議）
+./bin/mud -worlds mudlib/worlds -common mudlib/common -data data
 
-# 選項 2：執行 Legacy FS MUD (需要加上 -legacy 旗標以開啟相容模式)
-./bin/fs -mudlib fs -master /adm/obj/master.c -legacy
+# 選項 2：單一世界
+./bin/mudhub -mudlib mudlib/worlds/formosa-saga -common mudlib/common -data data/formosa-saga
 
-# 選項 3：使用純淨版驅動執行 (讀取磁碟上的檔案)
-./bin/mudhub -mudlib fsmud -master master.c
+# 選項 3：舊版 FS MUD (需要加上 -legacy 旗標以開啟相容模式)
+./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy
 ```
 
 **常用指令參數：**
-- `-mudlib <路徑>`：Mudlib 目錄名稱（內嵌或實體磁碟路徑）。
+- `-mudlib <路徑>`：Mudlib 目錄（`mudhub` 必填）。
 - `-master <檔案>`：Master 物件在 Mudlib 中的路徑（預設: `master.c`）。
 - `-legacy`：開啟舊版 LPC 相容模式（剥除修飾詞、標準心跳等）。
 - `-port <編號>`：網頁介面 / WebSocket 埠號（預設: `8080`）。
@@ -61,7 +61,7 @@ MudHub 是一個基於 Go 語言實作的高效能 MUD (Multi-User Dungeon) 引�
 
 ### 🚀 快速開始
 
-1. **啟動伺服器**：`./bin/fsmud`
+1. **啟動伺服器**：`make mud && ./bin/mud -worlds mudlib/worlds -common mudlib/common -data data`
 2. **登入遊戲**：開啟瀏覽器訪問 `http://localhost:8080`。
 3. **建立角色**：輸入帳號後，選擇**物種 (Race)** 與 **天性 (Nature)**。
 
@@ -90,11 +90,9 @@ MudHub 內建了 Web IDE，供管理員 (god) 與巫師 (wizard) 直接透過瀏
 
 ### 📂 目錄結構與文件
 
-- `/cmd`: 伺服器進入點 (fsmud)。
-- `/driver`: MUD 引擎核心與 Efun 實作。
-- `/evaluator`: LPC 腳本執行器與語法樹處理。
+- `/mudos`: Go 模組：伺服器進入點 (`cmd`)、引擎 (`driver`) 與 LPC 執行器 (`evaluator`)。
 - `/mudlib`: 遊戲內容 (房間、NPC、指令、標頭檔)。
-- `/web/static`: 前端網頁資源。
+- `/web`: 前端網頁資源。
 - [**Efuns 參考手冊**](docs/README-efuns.md)：完整的內建函式清單與用法說明。
 - [**LM 系統手冊**](docs/README-lm.md)：輕量創界沙盒世界的操作指南。
 - [**更新歷史 (History)**](History.md)：版本歷史與更新日誌。
@@ -102,7 +100,7 @@ MudHub 內建了 Web IDE，供管理員 (god) 與巫師 (wizard) 直接透過瀏
 ---
 
 ## 🔗 連結
-[https://wade-fs-fsmud-hub.hf.space](https://wade-fs-fsmud-hub.hf.space)
+[https://mud.1li.tw](https://mud.1li.tw)
 
 ## 📜 授權
 

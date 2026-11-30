@@ -246,7 +246,7 @@ func play(world string, c *conn) string {
 func saveNow(c *conn) { c.ws.Close(); time.Sleep(1500 * time.Millisecond) }
 
 func TestPlatformAccountsInRealWorlds(t *testing.T) {
-	for _, world := range []string{"fsmud", "forgotten-space", "_template"} {
+	for _, world := range []string{"formosa-saga", "forgotten-space", "_template"} {
 		t.Run(world, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
@@ -361,7 +361,7 @@ func TestPlatformAuthIsOnByDefault(t *testing.T) {
 
 // 未啟用平台認證時，第一個註冊者不得自動取得管理者權限
 func TestFirstWorldRegistrationIsNotAdmin(t *testing.T) {
-	for _, world := range []string{"fsmud", "forgotten-space", "_template"} {
+	for _, world := range []string{"formosa-saga", "forgotten-space", "_template"} {
 		t.Run(world, func(t *testing.T) {
 			t.Parallel()
 			s := startServer(t, t.TempDir(), options{world: world, disabled: true})

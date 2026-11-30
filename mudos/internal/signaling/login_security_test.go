@@ -141,7 +141,7 @@ const (
 
 // 回歸測試：真實世界的登入流程
 func TestWorldLoginSecurity(t *testing.T) {
-	for _, world := range []string{"fsmud", "forgotten-space"} {
+	for _, world := range []string{"formosa-saga", "forgotten-space"} {
 		t.Run(world, func(t *testing.T) {
 			t.Parallel()
 			w := startLoginWorld(t, world)

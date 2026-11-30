@@ -14,7 +14,7 @@ func timeAfter() <-chan time.Time { return time.After(2 * time.Second) }
 
 // 回歸測試：玩家存檔（含密碼雜湊）只有本人與 god 能讀
 func TestPlayerSavesAreProtected(t *testing.T) {
-	for _, world := range []string{"fsmud", "forgotten-space"} {
+	for _, world := range []string{"formosa-saga", "forgotten-space"} {
 		t.Run(world, func(t *testing.T) {
 			data := t.TempDir()
 			if err := os.MkdirAll(filepath.Join(data, "user"), 0o755); err != nil {

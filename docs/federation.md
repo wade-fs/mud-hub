@@ -61,7 +61,7 @@
 
 ```json
 { "version": 1, "message_id": "…", "timestamp": "…", "expires_at": "…",
-  "from": { "node_id": "…", "world_id": "fsmud" },
+  "from": { "node_id": "…", "world_id": "formosa-saga" },
   "to":   { "node_id": "*", "world_id": "*" },
   "type": "world.chat", "payload": { "sender": "…", "text": "…" } }
 ```
@@ -101,4 +101,16 @@
 
 ## 5. 已移除的舊功能
 
-舊跨服通道（`?p2p=true`、WebRTC、聊天字串協議）沒有認證，已移除。目前沒有 Direct P2P 與跨界旁觀（見 `phase6-cross-world-plan.md`）。因此**跨界移動（`fsgoto`）、遠端工作階段、跨服查詢與在線狀態不再運作**。相關 LPC（`fs_d`、`ssh_d`、`dist_d`、`interstellar_d` 及其指令）仍在 mudlib 中但沒有作用，執行這些指令不會得到回應。升級後的伺服器與舊版伺服器無法互通。
+舊跨服通道（`?p2p=true`、WebRTC、聊天字串協議）沒有認證，已移除。目前沒有 Direct P2P 與跨界旁觀（見 `phase6-cross-world-plan.md`）。因此**跨界移動（`fsgoto`）、遠端工作階段、跨服查詢與在線狀態不再運作**。`mudlib/common` 與 `mudlib/worlds/` 下的相關 LPC（`fs_d`、`ssh_d`、`dist_d`、`interstellar_d`、代理房間、影子角色及 `fsgoto` 等指令）已移除。舊版目錄 `fs/` 與 `testlib/` 不在範圍內，因此 `p2p_broadcast` 仍保留為不做任何事的 efun。升級後的伺服器與舊版伺服器無法互通。
+
+## 6. 設計取捨
+
+早期藍圖的下列項目沒有照原樣實作：
+
+| 藍圖 | 現行做法 | 理由 |
+|---|---|---|
+| `node.register` / `node.heartbeat` / `node.list` | 簽章握手、`node.online` / `node.offline`（僅 Hub 可發）、`node.status`、`world.info` | 上下線由 Hub 依實際連線決定，節點不能自行宣告或偽造 |
+| `chat.broadcast` / `chat.tell` | 只有 `world.chat` | 跨服私訊需要跨服玩家定址與收件者同意，目前沒有需求 |
+| `session.*` | 不提供 | 遠端工作階段是舊通道最大的風險來源（遠端執行指令） |
+| `node_identity.json` | `node.key` | 內容只有一把私鑰。改名會讓既有節點換掉身分 |
+| 前端放在 `mudlib/common/web/static/` | `web/` | 前端屬於 gateway，不是世界內容。各世界只以 `web/theme/` 覆寫外觀 |

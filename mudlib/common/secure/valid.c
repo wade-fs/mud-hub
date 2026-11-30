@@ -78,10 +78,6 @@ mixed valid_write(string path, object user, string func) {
                 return "遠端物件沙盒攔截：禁止跨目錄寫入。";
             }
         }
-
-        if (userp(user) && function_exists("query_current_mudlib", user) && user->query_current_mudlib() != "") {
-            return "幻影模式攔截：你目前處於虛幻狀態，無法對現實世界造成永久改變。";
-        }
     }
 
     // 1. 系統背景呼叫（無使用者物件）
@@ -142,10 +138,6 @@ mixed valid_write(string path, object user, string func) {
 
     if (caller_file == "/secure/system_d" || caller_file == "/daemon/system_d" || caller_file == "/std/login") {
         if (path == "/data/system.o") return 1;
-    }
-
-    if (caller_file == "/secure/fs_d") {
-        if (strsrch(path, FS_CACHE_DIR) == 0) return 1;
     }
 
     if (strsrch(caller_file, "/area/lm/") == 0) {

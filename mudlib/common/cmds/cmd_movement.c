@@ -38,7 +38,7 @@ int main(object me, string verb, string arg) {
         dir = short_dirs[lv] ? short_dirs[lv] : lv;
     }
 
-    // 若房間實作 do_go()（如 fsmud / forgotten-space 的完整房間邏輯），直接委派
+    // 若房間實作 do_go()（如 formosa-saga / forgotten-space 的完整房間邏輯），直接委派
     if (function_exists("do_go", room)) {
         return room->do_go(dir);
     }

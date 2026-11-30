@@ -15,7 +15,7 @@
 | `requires.driver_api` | 選填 | 世界所需的最低 Driver API。大於 `driver.APIVersion` 則拒絕載入（舊版格式同樣檢查） |
 | `source.world_id` / `repository` / `commit` | 選填 | 衍生世界的來源，由 `worldctl` 寫入（見 `repository.md`）。Gateway 僅解析保存；不由 `/api/worlds` 公開 |
 | `name`、`name_en`、`description`、`rating` | 選填 | `/api/worlds` 輸出 |
-| `features` | 選填 | 物件，值可為任意 JSON。Gateway 只解讀 `platform_auth: true`（支援平台帳號，見 `platform-accounts.md`） |
+| `features` | 選填 | 物件，值可為任意 JSON。Gateway 只解讀 `platform_auth: true`（支援平台帳號，見 `platform-accounts.md`）；網頁用部分鍵控制面板（見下方） |
 | `i18n_overrides` | 選填 | `語系 → 鍵 → 字串` |
 | `start_room` | 選填 | 由 `common/std/login.c` 使用（`validate_world.py` 要求必填） |
 
@@ -26,6 +26,26 @@
 多世界模式下，不合格的世界會被略過；單一世界模式（`cmd/fsmud`）下伺服器不啟動。沒有 `manifest.json` 的 mudlib 在單一世界模式照舊可用。
 
 **新增世界**：`python3 mudlib/tools/new_world.py <world_id> --name <名稱>`，再以 `validate_world.py <world_id>` 做靜態檢查。不需修改 Gateway 程式。`validate_world.py` 不會執行世界；可玩性由 `TestTemplateWorldRegisterAndLogin` 對範本驗證。
+
+### 網頁面板
+
+| `features` 鍵 | 面板 | 資料來源 |
+|---|---|---|
+| `mvvm_ui` | 側欄「當前場景」 | 房間 `look_room()` 呼叫 `ui_bridge_d->push_room_view()` |
+| `quest_engine` | 側欄「任務追蹤」 | 共用任務引擎 `push_quest_list()` |
+| `map` | 小地圖 | 房間送出 `{"ui": "minimap"}` |
+
+**只有明確設為 `false` 才隱藏。** 沒有宣告的鍵照常顯示，舊版 manifest 與單一世界模式不受影響。`true` 不會讓面板自己有資料，世界仍須送出對應內容。角色狀態面板一律顯示。
+
+NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue()`）送出 `talk <id>`，其他送出 `look <id>`。
+
+### 世界主題
+
+世界目錄下的 `web/theme/` 為選用：`theme.css` 與 `manifest.json`（`css_vars`；`title` 會取代分頁與頁首標題，一般不需要設定）。可用變數：`--bg-primary`、`--bg-secondary`、`--bg-card`、`--accent`、`--accent-dim`、`--text-main`、`--text-muted`、`--border-color`，以及白天背景 `--sky-day`。
+
+### 隨世界發佈的靜態資料
+
+遊戲讀取的靜態檔放在世界目錄的 `data/`（例如事件定義、聚落 YAML）。資料目錄（`-data`）找不到時會讀到這裡，映像與發行檔也會一併打包。存檔（`.o`）、`data/user/` 不可放在這裡。
 
 ## 2. 兩種身分
 

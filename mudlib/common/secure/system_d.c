@@ -38,7 +38,7 @@ void create() {
         mudlib_name = "";
         save_object("/data/system.o");
     }
-    // fsmud 改名前自動存下的預設身分改用新名稱；管理者自訂過的名稱不動
+    // 源流福爾摩沙改名前自動存下的預設身分改用新名稱；管理者自訂過的名稱不動
     if (server_id == "fantasy.space" && server_name == "Fantasy Space" &&
         query_mudlib_id() == "formosa.saga") {
         server_id   = query_mudlib_id();

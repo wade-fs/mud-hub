@@ -31,7 +31,7 @@ COPY --from=builder /app/bin/mud /app/bin/mud
 COPY --from=builder /app/bin/platformctl /app/bin/platformctl
 COPY --from=builder /app/web /app/web
 COPY --from=builder /app/mudlib/worlds/forgotten-space /app/mudlib/worlds/forgotten-space
-COPY --from=builder /app/mudlib/worlds/fsmud /app/mudlib/worlds/fsmud
+COPY --from=builder /app/mudlib/worlds/formosa-saga /app/mudlib/worlds/formosa-saga
 COPY --from=builder /app/mudlib/common /app/mudlib/common
 
 ARG MUD_COMMIT=dev

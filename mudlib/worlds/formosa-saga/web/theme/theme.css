@@ -1,0 +1,26 @@
+/* 源流福爾摩沙：海洋藍綠底、夕照暖色點綴 */
+#world-title {
+    letter-spacing: 1.5px;
+}
+body.screen-mode #look-content {
+    background: rgba(17, 51, 59, 0.82);
+    border-radius: 16px;
+}
+.mvvm-card {
+    border-radius: 12px;
+}
+.mvvm-card h3 {
+    color: #ffb27a;
+}
+.pill-btn {
+    border-radius: 999px;
+}
+.bar-track {
+    background: #1d4249;
+}
+#msg, .history-item {
+    color: #8ff0d8;
+}
+#btn-send {
+    color: #04211d;
+}

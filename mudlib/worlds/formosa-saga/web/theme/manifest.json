@@ -1,0 +1,13 @@
+{
+  "css_vars": {
+    "--bg-primary": "#06191e",
+    "--bg-secondary": "#0b252b",
+    "--bg-card": "#11333b",
+    "--accent": "#37cbb6",
+    "--accent-dim": "rgba(55, 203, 182, 0.22)",
+    "--text-main": "#e4f2ee",
+    "--text-muted": "#8db2ad",
+    "--border-color": "#1f4c54",
+    "--sky-day": "linear-gradient(to bottom, #0d4253, #082229)"
+  }
+}

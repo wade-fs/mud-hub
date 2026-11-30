@@ -22,6 +22,7 @@
     "json_npcs": true,
     "quest_engine": true,
     "mvvm_ui": true,
+    "map": true,
     "ban_modern_jargon": true,
     "nine_cities_topology": true,
     "dual_track_economy": true

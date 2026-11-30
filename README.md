@@ -1,12 +1,3 @@
----
-title: FSMUD Hub
-emoji: 🌌
-colorFrom: indigo
-colorTo: blue
-sdk: docker
-pinned: false
----
-
 # MudHub: Multi-World MUD Engine
 
 [English] | [正體中文](README.zh-TW.md)
@@ -51,18 +42,18 @@ The binaries embed no assets; they need `mudlib/` and `web/` on disk at run time
 The unified entry point allows running any mudlib with appropriate flags.
 
 ```bash
-# Option 1: Run the standard Modern MUD
-./bin/fsmud -platform-auth=false   # legacy root fsmud/
+# Option 1: All worlds from one server (recommended)
+./bin/mud -worlds mudlib/worlds -common mudlib/common -data data
 
-# Option 2: Run the Legacy FS MUD (Requires -legacy flag for compatibility)
-./bin/fs -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy
+# Option 2: A single world
+./bin/mudhub -mudlib mudlib/worlds/formosa-saga -common mudlib/common -data data/formosa-saga
 
-# Option 3: Run using the pure driver (Reads from disk)
-./bin/mudhub -platform-auth=false -mudlib fsmud -master master.c
+# Option 3: The legacy FS MUD (requires -legacy for compatibility)
+./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy
 ```
 
 **Common Command Flags:**
-- `-mudlib <path>`: Directory of the mudlib (Default: `fsmud`).
+- `-mudlib <path>`: Directory of the mudlib (required by `mudhub`).
 - `-master <file>`: Path to the master object (Default: `master.c`).
 - `-legacy`: Enable legacy LPC compatibility (strips modifiers, standard heartbeats).
 - `-port <num>`: Web interface / WebSocket port (Default: `8080`).
@@ -107,11 +98,9 @@ MudHub features a built-in Web IDE for admins and wizards, allowing you to edit 
 
 ### 📂 Directory Structure
 
-- `/cmd`: Server entry point (fsmud).
-- `/driver`: MUD engine core and Efun implementations.
-- `/evaluator`: LPC script evaluator and AST processing.
+- `/mudos`: Go module: server entry points (`cmd`), engine (`driver`) and LPC evaluator (`evaluator`).
 - `/mudlib`: Game content (rooms, NPCs, commands, headers).
-- `/web/static`: Frontend web resources.
+- `/web`: Frontend web resources.
 - [**Efuns Reference**](docs/README-efuns.md): Complete list of built-in functions.
 - [**LM System Guide**](docs/README-lm.md): Documentation for the Light Minecraft sandbox world.
 - [**History / Changelog**](History.md): Version history and update logs.
@@ -119,7 +108,7 @@ MudHub features a built-in Web IDE for admins and wizards, allowing you to edit 
 ---
 
 ## 🔗 Link
-[https://wade-fs-fsmud-hub.hf.space](https://wade-fs-fsmud-hub.hf.space)
+[https://mud.1li.tw](https://mud.1li.tw)
 
 ## 📜 License
 

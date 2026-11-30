@@ -32,7 +32,7 @@ func main() {
 	fedOptions := fedlink.RegisterFlags(flag.CommandLine)
 	authOptions := platformlink.RegisterFlags(flag.CommandLine)
 	port := flag.String("port", "8080", "HTTP server port")
-	mudlib := flag.String("mudlib", "fsmud", "mudlib directory")
+	mudlib := flag.String("mudlib", "", "mudlib directory (required)")
 	common := flag.String("common", "", "common mudlib overlay directory (read-only base)")
 	dataDir := flag.String("data", "", "writable /data directory (defaults to <mudlib>/data)")
 	logDir := flag.String("log", "", "writable /log directory (defaults to <data>/log)")
@@ -41,6 +41,10 @@ func main() {
 	gInclude := flag.String("ginclude", "", "Global include file (e.g. globals.h)")
 	legacy := flag.Bool("legacy", false, "Enable legacy mode (strip modifiers, etc.)")
 	flag.Parse()
+
+	if *mudlib == "" {
+		log.Fatalf("❌ 請以 -mudlib 指定世界目錄，例如 -mudlib mudlib/worlds/formosa-saga -common mudlib/common")
+	}
 
 	log.Printf("正在初始化 WebMUD 伺服器 (%s 模式)...", *mudlib)
 
@@ -210,10 +214,10 @@ func setupStaticServer(mux *http.ServeMux, mudlib, common string) {
 			subFS, err = fs.Sub(mudos.Assets, commonEmbed)
 		}
 		if err != nil {
-			log.Printf("⚠️ 無法開啟嵌入網頁目錄: %v，嘗試預設 fsmud\n", err)
-			subFS, _ = fs.Sub(mudos.Assets, "fsmud/web/static")
+			log.Printf("⚠️ 無法開啟嵌入網頁目錄: %v\n", err)
+		} else {
+			fallbackHandler = http.FileServer(http.FS(subFS))
 		}
-		fallbackHandler = http.FileServer(http.FS(subFS))
 	} else {
 		log.Printf("🌐 [WEB] 使用疊層磁碟網頁目錄: %v\n", staticLayers)
 	}

@@ -68,10 +68,6 @@ void init_aliases() {
     }
 }
 
-// 🚀 新增：跨服狀態追蹤
-string current_mudlib; // 目前所在的 mudlib ID，空代表本機
-string data_base_path; // 當前資料庫相對路徑，本機為 "/mudlib/data/"，遠端為 "/mudlib/data/fs_cache/<id>/"
-
 void create() {
     ::create();
     if (!quests) quests = ([]);
@@ -80,14 +76,10 @@ void create() {
     init_aliases();
     
     write_paths = ({ }); 
-    current_mudlib = "";
-    data_base_path = "/mudlib/data/";
     cwd = "/"; // 🚀 預設為根目錄
 }
 
 // ── 查詢函式 ────────────────────────────────────────────
-string query_current_mudlib() { return current_mudlib; }
-string query_data_base_path() { return data_base_path; }
 string query_in_edit() { return in_edit; }
 void set_in_edit(string path) { in_edit = path; }
 string query_cwd() { 
@@ -116,85 +108,10 @@ void on_destruct() {
 }
 
 string query_start_room() {
-    if (current_mudlib != "") {
-        object fs_d = find_object("/secure/fs_d.c");
-        if (fs_d) {
-            mapping joined = fs_d->query_joined_muds();
-            if (joined && joined[current_mudlib]) {
-                string ent = joined[current_mudlib]["entrance"];
-                if (ent && ent != "") {
-                    return FS_CACHE_DIR + "/" + current_mudlib + ent;
-                }
-            }
-        }
-        return FS_CACHE_DIR + "/" + current_mudlib + START_ROOM;
-    }
     if (background && BACKGROUND_DATA[background] && BACKGROUND_DATA[background]["start_room"]) {
         return BACKGROUND_DATA[background]["start_room"];
     }
     return START_ROOM;
-}
-
-// 當環境改變時，自動更新跨服狀態
-// 當環境改變時，自動更新跨服狀態並廣播 presence 事件
-int move(mixed dest, string dir) {
-    // ── 離開前：記錄目前所在的跨服資訊 ──────────────────────
-    string old_mudlib = current_mudlib;
-    string old_room_path = "";
-    if (current_mudlib != "") {
-        object old_env = environment(this_object());
-        if (old_env) {
-            string oname = object_name(old_env);
-            if (strsrch(oname, FS_CACHE_DIR) == 0) {
-                string rel2 = substr(oname, strlen(FS_CACHE_DIR) + 1, strlen(oname));
-                int sl2 = strsrch(rel2, "/");
-                if (sl2 != -1) {
-                    old_room_path = substr(rel2, sl2, strlen(rel2) - sl2);
-                }
-            }
-        }
-    }
-
-    int res = ::move(dest, dir);
-    if (res) {
-        object env = environment(this_object());
-        if (env) {
-            string ename = object_name(env);
-            // 判斷是否為遠端緩存路徑，格式如：/data/fs_cache/mudlib_id/area/...
-            if (strsrch(ename, FS_CACHE_DIR) == 0) {
-                // 提取 mudlib_id
-                string rel = substr(ename, strlen(FS_CACHE_DIR) + 1, strlen(ename));
-                int slash = strsrch(rel, "/");
-                if (slash != -1) {
-                    string new_mudlib = substr(rel, 0, slash);
-                    string new_room   = substr(rel, slash, strlen(rel) - slash);
-                    current_mudlib = new_mudlib;
-                    data_base_path = FS_CACHE_DIR + "/" + current_mudlib + "/";
-
-                    // 廣播 leave 給舊房間（若有）
-                    if (old_mudlib != "" && old_room_path != "" &&
-                        (old_mudlib != new_mudlib || old_room_path != new_room)) {
-                        object fs_d = find_object("/secure/fs_d.c");
-                        if (fs_d) fs_d->on_player_leave_remote(this_object(), old_mudlib, old_room_path);
-                    }
-                    // 廣播 enter 給新房間
-                    if (old_mudlib != new_mudlib || old_room_path != new_room) {
-                        object fs_d2 = find_object("/secure/fs_d.c");
-                        if (fs_d2) fs_d2->_do_enter_remote(this_object(), new_mudlib, new_room);
-                    }
-                }
-            } else {
-                // 離開跨服區域 → 通知遠端 leave
-                if (old_mudlib != "" && old_room_path != "") {
-                    object fs_d = find_object("/secure/fs_d.c");
-                    if (fs_d) fs_d->on_player_leave_remote(this_object(), old_mudlib, old_room_path);
-                }
-                current_mudlib = "";
-                data_base_path = "/mudlib/data/";
-            }
-        }
-    }
-    return res;
 }
 
 // ── 登入初始化 ───────────────────────────────────────────
@@ -237,7 +154,7 @@ void setup() {
 
     // 處理進入世界的位置
     if (last_location && last_location != "" && last_location != "/") {
-        // 🚀 核心修正：如果上次地點在創界 (Genesis World) 或遠端緩存，自動導向起始點
+        // 🚀 核心修正：如果上次地點在創界 (Genesis World) 或舊版遠端緩存，自動導向起始點
         // 確保玩家不會卡在創界或緩存目錄中登入
         if (strsrch(last_location, "/area/lm/") == 0 || strsrch(last_location, FS_CACHE_DIR) == 0) {
             last_location = query_start_room();
@@ -252,6 +169,12 @@ void setup() {
         }
     } else {
         move_to_start();
+    }
+
+    // 側欄「任務追蹤」面板：之後由任務引擎在狀態改變時更新
+    if (userp(this_object())) {
+        object ui_d = load_object("/daemon/ui_bridge_d.c");
+        if (ui_d) ui_d->push_quest_list(this_object());
     }
 
     call_other(load_object("/cmds/cmd_help.c"), "do_help_list", this_object(), "");
@@ -314,35 +237,6 @@ mixed process_input(string input) {
         return ::process_input("emote " + arg);
     } 
     
-    // 🚀 新增：分散式物件代理攔截 (SSH-like mode)
-    if (query_temp("ssh_session_id") || query_temp("ssh_pending")) {
-        // 如果輸入以 "!" 開頭，代表強制在本機執行 (類似 SSH 的 ~)
-        if (substr(input, 0, 1) == "!") {
-            input = substr(input, 1, strlen(input) - 1);
-            write("$CYN$【本機指令】$NOR$" + input + "\n");
-        } else {
-            object ssh_d = find_object("/secure/ssh_d.c");
-            if (ssh_d) {
-                ssh_d->client_send_input(this_object(), input);
-                return 1;
-            }
-        }
-    }
-    
-    // 舊版 proxy_room 相容 (即將被淘汰)
-    object env = environment(this_object());
-    if (env && env->is_proxy_room()) {
-        // 如果輸入以 "!" 開頭，代表強制在本機執行 (類似 SSH 的 ~)
-        if (substr(input, 0, 1) == "!") {
-            input = substr(input, 1, strlen(input) - 1);
-            write("$CYN$【本機指令】$NOR$" + input + "\n");
-        } else {
-            if (env->do_proxy_cmd(input)) {
-                return 1;
-            }
-        }
-    }
-    
     // 2. 呼叫基底類別處理 (含 command_d 呼叫)
     int res = ::process_input(input);
     if (!res && input != orig_input) {
@@ -381,14 +275,6 @@ void set_role(string r) {
         } else {
             disable_wizard();
         }
-    }
-}
-
-// 供 Proxy Room 使用：執行初始的 look
-void remote_look() {
-    object env = environment(this_object());
-    if (env && env->is_proxy_room()) {
-        env->look_room(this_object());
     }
 }
 

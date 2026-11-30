@@ -156,7 +156,7 @@ func waitPeers(t *testing.T, s *server, want int) {
 // 一台提供 Hub（自己也加入），另一台連入，兩邊玩家以遊戲指令互相聊天。
 func TestTwoServersChatThroughHub(t *testing.T) {
 	hubServer := startServer(t, "forgotten-space", "hubsrv", func(addr string) Options { return Options{HubHosts: addr} })
-	node := startServer(t, "fsmud", "nodesrv", func(string) Options { return Options{URL: "ws://" + hubServer.addr + Path} })
+	node := startServer(t, "formosa-saga", "nodesrv", func(string) Options { return Options{URL: "ws://" + hubServer.addr + Path} })
 	waitPeers(t, hubServer, 1)
 	waitPeers(t, node, 1)
 
@@ -190,7 +190,7 @@ func TestTwoServersChatThroughHub(t *testing.T) {
 }
 
 func TestLocalChatWorksWithoutFederation(t *testing.T) {
-	s := startServer(t, "fsmud", "solo", func(string) Options { return Options{} })
+	s := startServer(t, "formosa-saga", "solo", func(string) Options { return Options{} })
 	p := login(t, s, "zzsolo", "獨行")
 	p.send("fs 只有本機")
 	p.until("只有本機")
@@ -221,7 +221,7 @@ func TestStartRefusesKeyInsideWorld(t *testing.T) {
 
 // fsnodes 在兩個真實世界中都能使用，且對方自稱的名稱不會變成連結、顏色或網頁內容
 func TestFsnodesCommand(t *testing.T) {
-	for _, world := range []string{"forgotten-space", "fsmud"} {
+	for _, world := range []string{"forgotten-space", "formosa-saga"} {
 		t.Run(world, func(t *testing.T) {
 			t.Parallel()
 			local := startServer(t, world, "localsrv", func(addr string) Options { return Options{HubHosts: addr} })
@@ -229,7 +229,7 @@ func TestFsnodesCommand(t *testing.T) {
 			p.send("fsnodes")
 			p.until("目前沒有可顯示的跨服節點")
 
-			remote := startServer(t, "fsmud", hostile, func(string) Options { return Options{URL: "ws://" + local.addr + Path} })
+			remote := startServer(t, "formosa-saga", hostile, func(string) Options { return Options{URL: "ws://" + local.addr + Path} })
 			waitPeers(t, local, 1)
 			time.Sleep(time.Second) // 等待狀態公告
 			p.settle()
@@ -255,7 +255,7 @@ func TestFsnodesCommand(t *testing.T) {
 					t.Errorf("active %q in %q", active, got)
 				}
 			}
-			for _, want := range []string{"#" + remote.svc.nodeID[:8], "- fsmud「", "領獎"} {
+			for _, want := range []string{"#" + remote.svc.nodeID[:8], "- formosa-saga「", "領獎"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("missing %q in %q", want, got)
 				}

@@ -67,7 +67,7 @@ func TestReceiveListsApplyLive(t *testing.T) {
 	hubServer := startServer(t, "forgotten-space", "hubsrv", func(addr string) Options {
 		return Options{HubHosts: addr, HubAllow: hubAllow, ReceiveBlock: block}
 	})
-	node := startServer(t, "fsmud", "nodesrv", func(string) Options { return Options{URL: "ws://" + hubServer.addr + Path} })
+	node := startServer(t, "formosa-saga", "nodesrv", func(string) Options { return Options{URL: "ws://" + hubServer.addr + Path} })
 
 	// 尚未列入 Hub 允許清單的節點無法加入
 	time.Sleep(3 * time.Second)
@@ -100,8 +100,8 @@ func TestReceiveListsApplyLive(t *testing.T) {
 func TestReceiveAllowlist(t *testing.T) {
 	allow := filepath.Join(t.TempDir(), "allow")
 	writeList(t, allow)
-	hubServer := startServer(t, "fsmud", "hubsrv", func(addr string) Options { return Options{HubHosts: addr} })
-	node := startServer(t, "fsmud", "nodesrv", func(string) Options {
+	hubServer := startServer(t, "formosa-saga", "hubsrv", func(addr string) Options { return Options{HubHosts: addr} })
+	node := startServer(t, "formosa-saga", "nodesrv", func(string) Options {
 		return Options{URL: "ws://" + hubServer.addr + Path, ReceiveAllow: allow}
 	})
 	waitPeers(t, hubServer, 1)

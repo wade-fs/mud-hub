@@ -1,7 +1,6 @@
 .git
 .github
 bin
-fsmud
 testlib
 docs
 log
@@ -11,11 +10,6 @@ log
 *.exe
 data/user/*.o
 data/test_save.o
-forgotten-space/article
-forgotten-space/docs
-forgotten-space/narrative
-forgotten-space/narrative_legacy_backup.tgz
-forgotten-space/log/*
 fs/log/*
 fs/u/b/bss/record/no_in_open
 

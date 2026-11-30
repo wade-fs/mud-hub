@@ -82,11 +82,6 @@ void combat_heart_beat() {
 
 // ── 指令：kill / attack ──────────────────────────────────────
 int do_kill(string arg) {
-    // 🚀 幻影模式攔截
-    if (this_object()->query_current_mudlib() != "") {
-        write("你目前處於幻影狀態，無法干涉這個世界的因果。\n");
-        return 1;
-    }
     if (!arg) {
         write("你要攻擊誰？用法：kill <對象>\n");
         return 1;
@@ -162,11 +157,6 @@ int do_skills(string arg) {
 
 // ── 基礎借法術式（消耗神識 sen） ────────────────────────────
 int do_fireball(string arg) {
-    // 🚀 幻影模式攔截
-    if (this_object()->query_current_mudlib() != "") {
-        write("你目前處於幻影狀態，無法施展破壞性的法術。\n");
-        return 1;
-    }
     int sen_cost = 20;
     if (!arg) { write("用法：perform dao_jiefa <目標>\n"); return 1; }
     

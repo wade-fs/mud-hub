@@ -186,7 +186,7 @@ func TestLoadRealMudlibWorldsSimultaneously(t *testing.T) {
 	if _, ok := reg.Get("forgotten-space"); !ok {
 		t.Fatalf("expected forgotten-space world loaded")
 	}
-	if _, ok := reg.Get("fsmud"); !ok {
-		t.Fatalf("expected fsmud world loaded")
+	if _, ok := reg.Get("formosa-saga"); !ok {
+		t.Fatalf("expected formosa-saga world loaded")
 	}
 }

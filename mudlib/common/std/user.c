@@ -26,7 +26,6 @@ mapping explored_rooms;
 string last_location;
 string cwd;
 string in_edit;
-string current_mudlib;
 
 // ── 存檔路徑 ─────────────────────────────────────────────
 string query_save_file() {
@@ -57,7 +56,6 @@ void create() {
     init_aliases();
     role = "player";
     lang = "zh-TW";
-    current_mudlib = "";
     write_paths = ({});
 }
 
@@ -79,8 +77,6 @@ string query_cwd()        { return cwd ? cwd : "/"; }
 void set_cwd(string v)    { cwd = v; }
 string query_last_location()        { return last_location; }
 void set_last_location(string loc)  { last_location = loc; }
-string query_current_mudlib()       { return current_mudlib ? current_mudlib : ""; }
-void set_current_mudlib(string m)   { current_mudlib = m; }
 string *query_write_paths()         { return write_paths ? write_paths : ({}); }
 void set_write_paths(string *p)     { write_paths = p; }
 mapping query_quests()    { return quests; }

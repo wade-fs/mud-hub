@@ -168,6 +168,7 @@
             border-radius: 8px;
             padding: 10px 12px;
         }
+        .feature-off { display: none !important; }
         .mvvm-card h3 {
             margin: 0 0 8px 0;
             font-size: 13px;
@@ -743,6 +744,26 @@ function showLobbyError(message) {
     errBox.style.display = "block";
 }
 
+// manifest 的 features 控制面板：只有明確設為 false 才隱藏。
+// 沒有宣告的功能照常顯示，舊版 manifest 與單一世界模式（沒有 metadata）不受影響。
+const PANEL_FEATURES = {
+    "room-vm-card": "mvvm_ui",
+    "quest-vm-card": "quest_engine",
+    "minimap-container": "map"
+};
+
+function worldHasFeature(feature) {
+    const meta = findWorldMeta(currentWorldId);
+    return !(meta && meta.features && meta.features[feature] === false);
+}
+
+function applyPanelFeatures() {
+    for (const [id, feature] of Object.entries(PANEL_FEATURES)) {
+        // 小地圖平時隱藏，收到資料才顯示，這裡只負責停用
+        document.getElementById(id).classList.toggle("feature-off", !worldHasFeature(feature));
+    }
+}
+
 function clearWorldView() {
     document.getElementById("look-content").innerHTML = "";
     document.getElementById("minimap-container").style.display = "none";
@@ -772,13 +793,15 @@ function resetTheme() {
 async function applyWorldTheme(worldId) {
     resetTheme();
     const meta = findWorldMeta(worldId);
-    const title = (meta && meta.name) || worldId;
+    // 單一世界模式沒有世界清單，主題掛在 /theme/
+    const single = !worldId || worldsCatalog.length === 0;
+    const title = (meta && meta.name) || (single ? "MudHub" : worldId);
     document.title = title;
     document.getElementById("world-title").textContent = title;
     document.getElementById("world-badge").textContent = worldId;
 
-    const base = worldId ? `/worlds/${encodeURIComponent(worldId)}/theme` : "/theme";
-    if (!worldId || (meta && meta.has_theme)) {
+    const base = single ? "/theme" : `/worlds/${encodeURIComponent(worldId)}/theme`;
+    if (single || (meta && meta.has_theme)) {
         const link = document.createElement("link");
         link.id = "world-theme-css";
         link.rel = "stylesheet";
@@ -790,6 +813,8 @@ async function applyWorldTheme(worldId) {
         const res = await fetch(`${base}/manifest.json`);
         if (!res.ok) return;
         const theme = await res.json();
+        // 等待期間玩家可能已經離開或換了世界
+        if (worldId !== currentWorldId) return;
         if (theme.title) {
             document.title = theme.title;
             document.getElementById("world-title").textContent = theme.title;
@@ -947,10 +972,15 @@ function appendLook(t) {
     if (!screenMode) area.scrollTop = area.scrollHeight;
 }
 
+// 側欄以純文字顯示名稱，去掉世界內容帶的顏色代碼（$CYN$、ANSI）
+function plainText(v) {
+    return String(v ?? "").replace(/\x1b\[[0-9;]*m/g, "").replace(/\$[A-Z0-9]+\$/g, "");
+}
+
 function handleUIData(ui) {
     if (ui.ui === "room_view" && ui.data) {
         const r = ui.data;
-        document.getElementById("vm-room-name").innerText = r.short || "未知地點";
+        document.getElementById("vm-room-name").innerText = plainText(r.short) || "未知地點";
         const exEl = document.getElementById("vm-room-exits");
         exEl.innerHTML = "";
         if (r.exits) {
@@ -958,7 +988,7 @@ function handleUIData(ui) {
                 const exInfo = r.exits[dir];
                 const btn = document.createElement("button");
                 btn.className = "pill-btn";
-                btn.innerText = "➜ " + dir + (exInfo && exInfo.short ? (" (" + exInfo.short + ")") : "");
+                btn.innerText = "➜ " + dir + (exInfo && exInfo.short ? (" (" + plainText(exInfo.short) + ")") : "");
                 btn.onclick = () => { toggleMobileSidebar(false); sendCmd("go " + dir); };
                 exEl.appendChild(btn);
             }
@@ -968,14 +998,14 @@ function handleUIData(ui) {
         (r.npcs || []).forEach(n => {
             const btn = document.createElement("button");
             btn.className = "pill-btn";
-            btn.innerText = "💬 " + (n.short || n.id);
-            btn.onclick = () => { toggleMobileSidebar(false); sendCmd("talk " + n.id); };
+            btn.innerText = (n.talkable ? "💬 " : "👤 ") + plainText(n.short || n.id);
+            btn.onclick = () => { toggleMobileSidebar(false); sendCmd((n.talkable ? "talk " : "look ") + n.id); };
             entEl.appendChild(btn);
         });
         (r.items || []).forEach(it => {
             const btn = document.createElement("button");
             btn.className = "pill-btn";
-            btn.innerText = "📦 " + (it.short || it.id);
+            btn.innerText = "📦 " + plainText(it.short || it.id);
             btn.onclick = () => { toggleMobileSidebar(false); sendCmd("look " + it.id); };
             entEl.appendChild(btn);
         });
@@ -991,7 +1021,7 @@ function handleUIData(ui) {
             const btn = document.createElement("button");
             btn.className = "pill-btn";
             const target = (act.targets && act.targets.length > 0) ? (" " + act.targets[0]) : "";
-            btn.innerText = "⚡ " + (act.label || act.verb);
+            btn.innerText = "⚡ " + plainText(act.label || act.verb);
             btn.onclick = () => { toggleMobileSidebar(false); sendCmd(act.verb + target); };
             entEl.appendChild(btn);
         });
@@ -1069,8 +1099,9 @@ function handleUIData(ui) {
     } else if (ui.ui === "minimap" && ui.data) {
         renderMiniMap(ui.data);
     } else if (ui.ui === "nature" && ui.data) {
+        // 世界主題可用 --sky-day 指定白天背景
         document.body.style.background = ui.data.is_day
-            ? "linear-gradient(to bottom, #1a2a6c, #243b55)"
+            ? "var(--sky-day, linear-gradient(to bottom, #1a2a6c, #243b55))"
             : "";
     } else if (ui.ui === "ls") {
         renderExplorer(ui.path, ui.data);
@@ -1250,6 +1281,7 @@ function connect() {
             case "world_selected":
                 currentWorldId = msg.world_id || "";
                 clearWorldView();
+                applyPanelFeatures();
                 hideLobby();
                 document.getElementById("btn-switch-world").style.display = "inline-block";
                 applyWorldTheme(currentWorldId);
@@ -1260,6 +1292,7 @@ function connect() {
                 currentWorldId = "";
                 resetTheme();
                 clearWorldView();
+                applyPanelFeatures();
                 showLobby(null);
                 return;
 

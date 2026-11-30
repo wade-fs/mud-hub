@@ -51,6 +51,11 @@ mapping build_room_view(object room, object viewer) {
         }
     }
 
+    // 有些世界以 exclude_cmds 排除共用的 talk 指令
+    object command_d = find_object("/secure/command_d.c");
+    mapping cmd_map = command_d ? command_d->query_cmd_map() : ([]);
+    int has_talk = mapp(cmd_map) && cmd_map["talk"] ? 1 : 0;
+
     object *inv = all_inventory(room);
     for (int i = 0; i < sizeof(inv); i++) {
         object ob = inv[i];
@@ -67,6 +72,8 @@ mapping build_room_view(object room, object viewer) {
                 ob_view["state"] = ob->query_npc_state();
             }
             if (function_exists("query_dialogue", ob)) {
+                // 前端依此決定送出 talk 或 look
+                if (has_talk) ob_view["talkable"] = 1;
                 mixed def_node = ob->query_dialogue("default");
                 if (mapp(def_node) && arrayp(def_node["choices"])) {
                     ob_view["choices"] = def_node["choices"];

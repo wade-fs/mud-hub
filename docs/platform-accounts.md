@@ -31,11 +31,11 @@
 
 其他指令：`passwd`、`disable`、`enable`、`list`。停用或改密碼會撤銷工作階段，執行中的伺服器最多 10 秒後中斷該連線。
 
-**「第一位玩家自動成為管理者」已移除**（`mudlib/common` 與 `mudlib/worlds/` 下的世界）。`-platform-auth=false` 時**沒有內建方式**產生第一位管理者。根目錄的舊版目錄（`fsmud/`、`forgotten-space/`、`testlib/`）仍會讓第一位玩家成為管理者。
+**「第一位玩家自動成為管理者」已移除**（`mudlib/common` 與 `mudlib/worlds/` 下的世界）。`-platform-auth=false` 時**沒有內建方式**產生第一位管理者。根目錄的舊版目錄（如 `testlib/`）仍會讓第一位玩家成為管理者。
 
 ## 舊版目錄
 
-根目錄的舊版目錄不支援平台帳號；`fs/`、`forgotten-space/`、`fsmud/`、`testlib/` 自帶的網頁沒有平台登入畫面，且優先於根目錄 `web/`。以 `cmd/fsmud` 執行它們時要加 `-platform-auth=false`（**不帶參數的 `fsmud` 預設載入根目錄 `fsmud/`，也屬此類**）。根目錄 `Dockerfile` 與 Makefile 的 `run-fs`、`test-driver` 已加上。
+根目錄的舊版目錄不支援平台帳號；`fs/`、`testlib/` 自帶的網頁沒有平台登入畫面，且優先於根目錄 `web/`。以 `cmd/fsmud`（`bin/mudhub`，必須指定 `-mudlib`）執行它們時要加 `-platform-auth=false`。根目錄 `Dockerfile` 與 Makefile 的 `run-fs`、`test-driver` 已加上。
 
 ## 帳號與工作階段
 
@@ -81,4 +81,4 @@
 - **來源檢查一律啟用**，與 `-platform-auth` 無關。反向代理若改寫 `Host`，瀏覽器連線會收到 403，需設定 `-allowed-origins`。
 - 公開部署需要 TLS；代理需傳遞 `X-Forwarded-Proto`，Cookie 才會帶 `Secure`。此標頭僅用於決定 `Secure` 屬性。
 - 帳號檔要放在持久化磁碟上（容器為 `/app/data` volume）。
-- `Dockerfile.forgotten-space` 與 `Dockerfile.hub` 沿用預設值（啟用）。要有管理者，需在 `CMD` 加上 `-admins` 並用映像內的 `platformctl` 建立帳號。
+- `Dockerfile.forgotten-space` 沿用預設值（啟用）。要有管理者，需在 `CMD` 加上 `-admins` 並用映像內的 `platformctl` 建立帳號。

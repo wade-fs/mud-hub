@@ -1,0 +1,27 @@
+/* 遺忘的世界：墨色底、古銅金、宣紙色文字 */
+#world-title {
+    letter-spacing: 3px;
+}
+#world-title, #look-content, .mvvm-card h3 {
+    font-family: 'Noto Serif TC', 'Source Han Serif TC', 'Songti TC', serif;
+}
+body.screen-mode #look-content {
+    background: rgba(37, 32, 26, 0.82);
+    border-color: #5a4b31;
+    border-radius: 4px;
+}
+.mvvm-card, .pill-btn {
+    border-radius: 3px;
+}
+.mvvm-card {
+    border-top: 2px solid #7d6738;
+}
+.bar-track {
+    background: #3a3226;
+}
+#msg, .history-item {
+    color: #f0d9a0;
+}
+#btn-send {
+    color: #1b1712;
+}

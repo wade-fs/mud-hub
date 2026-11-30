@@ -492,6 +492,12 @@ void look_room(object who) {
         "season": nature_d->query_season()
     ]);
     write(sprintf("{\"ui\": \"nature\", \"data\": %s}", json_encode(nature_data)));
+
+    // 側欄「當前場景」面板
+    if (userp(who)) {
+        object ui_d = load_object("/daemon/ui_bridge_d.c");
+        if (ui_d) ui_d->push_room_view(who);
+    }
 }
 
 // ── 移動指令 ────────────────────────────────────────────
@@ -551,14 +557,7 @@ int do_go(string dir) {
     string dest_path = exits[cmd];
     object dest;
     
-    // dest_path 若為緩存路徑（/data/fs_cache/...），load_object 直接載入遠端緩存 room
-    // 若尚未緩存，load_object 會失敗，再透過 fs_d 懶加載
     dest = load_object(dest_path);
-    if (!dest) {
-        // 嘗試判斷是否為遠端路徑（/area/... 但緩存不存在）
-        // 這種情況代表玩家在未完整緩存的遠端區域移動，不做額外處理
-        // 正常情況下不應發生（緩存 room 的 exits 應已指向 FS_CACHE_DIR）
-    }
     
     if (!dest) {
         write(_t("dest_missing_err") + "\n");
@@ -728,14 +727,9 @@ int clean_up(int inherited_count) {
     return 1;
 }
 
-// ── 相容與代理介面 ──────────────────────────────────────────
+// ── 相容介面 ────────────────────────────────────────────────
 string short() { return query_short(); }
 string long() { return query_long(); }
-int is_proxy_room() { return 0; }
-string query_remote_mud() { return 0; }
-string query_shadow_uuid() { return 0; }
-void set_shadow_uuid(string id) {}
-void update_state(mixed payload) {}
 void update_inventory(mixed payload) {}
 int query_is_loading_room() { return 0; }
 string query_target_mudlib() { return 0; }

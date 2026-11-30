@@ -203,7 +203,7 @@ func TestCheckDir(t *testing.T) {
 
 // 現有的世界必須通過匯入規則
 func TestRealWorldsPass(t *testing.T) {
-	for _, world := range []string{"forgotten-space", "fsmud"} { // _template 的 world_id 是佔位值
+	for _, world := range []string{"forgotten-space", "formosa-saga"} { // _template 的 world_id 是佔位值
 		out, err := exec.Command("git", "ls-files", "-z", "--", "../../../mudlib/worlds/"+world).Output()
 		if err != nil || len(out) == 0 {
 			t.Skip("not a git checkout")

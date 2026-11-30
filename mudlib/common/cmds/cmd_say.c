@@ -26,21 +26,9 @@ int main(object me, string verb, string arg) {
     write("你說道：" + arg + "\n");
     tell_room(env, local_msg, ({ me }));
 
-    // 若在跨服房間且世界存在 fs_d，同時廣播給遠端
-    if (function_exists("query_current_mudlib", me)) {
-        string current_mudlib = me->query_current_mudlib();
-        if (current_mudlib && current_mudlib != "" && file_size("/secure/fs_d.c") > 0) {
-            object fs_d = find_object("/secure/fs_d.c");
-            if (!fs_d) fs_d = load_object("/secure/fs_d.c");
-            if (fs_d && function_exists("player_remote_say", fs_d)) {
-                fs_d->player_remote_say(me, arg);
-            }
-        }
-    }
-
     return 1;
 }
 
 string help() {
-    return "  say <訊息>   說話（在跨服房間時，遠端玩家也能聽到）\n";
+    return "  say <訊息>   說話\n";
 }

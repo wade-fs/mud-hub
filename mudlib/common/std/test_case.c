@@ -1,5 +1,5 @@
 // std/test_case.c - 通用測試案例基底類別 (World-Agnostic)
-// 同時相容 _template (pass_count/fail_count) 與 fsmud/forgotten-space (total_tests/passed_tests)
+// 同時相容 _template (pass_count/fail_count) 與 formosa-saga/forgotten-space (total_tests/passed_tests)
 
 #include "/include/ansi.h"
 

@@ -13,7 +13,7 @@ import (
 // 回歸測試：跨服聊天（遠端與本機走同一入口），不得經由真實世界的 LPC 變成 HTML、
 // 其他類型的瀏覽器訊息或介面資料。
 func TestChatCannotInjectThroughRealWorlds(t *testing.T) {
-	for _, world := range []string{"fsmud", "forgotten-space"} {
+	for _, world := range []string{"formosa-saga", "forgotten-space"} {
 		t.Run(world, func(t *testing.T) {
 			d := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + world, CommonPath: "../../../mudlib/common", DataPath: t.TempDir(), MasterFile: "master.c"})
 			if err := d.Start(); err != nil {

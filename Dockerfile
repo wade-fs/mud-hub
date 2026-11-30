@@ -24,24 +24,21 @@ WORKDIR /app
 # 安裝運行時必要的套件
 RUN apk add --no-cache libc6-compat ca-certificates
 
-# 從 Build Stage 複製編譯好的執行檔 bin/mudhub 與兩個世界 (fs & forgotten-space)
+# 從 Build Stage 複製編譯好的執行檔 bin/mudhub 與舊版世界 fs
 COPY --from=builder /app/bin/mudhub /app/bin/mudhub
 COPY --from=builder /app/fs /app/fs
-COPY --from=builder /app/forgotten-space /app/forgotten-space
 
 # 舊版世界不支援平台帳號，自帶的網頁也沒有平台登入畫面，因此關閉平台認證
-# 建立啟動腳本：同時啟動 fs (port 4000) 與 forgotten-space (port 7864)
+# 建立啟動腳本：啟動 fs (port 4000)
 RUN printf '#!/bin/sh\n\
 echo "🚀 Starting Legacy FS on port 4000..."\n\
 ./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy --port 4000 &\n\
-echo "🚀 Starting Forgotten Space on port 7864..."\n\
-./bin/mudhub -platform-auth=false -mudlib forgotten-space -master master.c --port 7864 &\n\
 wait -n\n\
 exit $?\n' > /app/start.sh && chmod +x /app/start.sh
 
-# 開放 4000 (fs) 與 7864 (forgotten-space) 連接埠
-EXPOSE 4000 7864
+# 開放 4000 (fs) 連接埠
+EXPOSE 4000
 
-# 啟動雙世界服務
+# 啟動服務
 CMD ["/app/start.sh"]
 

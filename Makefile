@@ -31,14 +31,14 @@ TEST_PORT ?= 18080
 DIST_DIR ?= $(TOP)/dist
 DIST_VERSION ?= $(COMMIT)
 DIST_CMDS := mud mudhub platformctl worldctl
-DIST_CONTENT := web mudlib/common mudlib/worlds/forgotten-space mudlib/worlds/fsmud LICENSE README.md README.zh-TW.md
+DIST_CONTENT := web mudlib/common mudlib/worlds/forgotten-space mudlib/worlds/formosa-saga LICENSE README.md README.zh-TW.md
 
 K8S_DOCKER_IMAGE ?= wadefs/mud-hub:latest
 K8S_DOCKERFILE ?= Dockerfile.mud
 K8S_DIR ?= $(HOME)/src/Simba/k8s
 K8S_MANIFEST ?= tenants/wade/mud.yaml
 
-.PHONY: all clean clean-txt test test-go test-driver test-fs test-fsmud fsmud fsmud.exe mud mud.exe mudhub mudhub.exe platformctl platformctl.exe worldctl worldctl.exe dist run-mud run-fs push push-github k8s-build k8s-push k8s log
+.PHONY: all clean clean-txt test test-go test-driver test-fs fsmud fsmud.exe mud mud.exe mudhub mudhub.exe platformctl platformctl.exe worldctl worldctl.exe dist run-mud run-fs push push-github k8s-build k8s-push k8s log
 
 all: mud mud.exe mudhub mudhub.exe fsmud fsmud.exe
 
@@ -158,11 +158,6 @@ run-fs: log
 test-fs: log
 	@echo "🧪 Running Connection & Login Test on Legacy FS..."
 	@cd mudos && $(GO_EXE) run ./cmd/test-fs/main.go 2>&1 | tee ../log/test-fs.txt
-
-# 執行 FSMUD 自動化一鍵整合測試
-test-fsmud: fsmud
-	@echo "🧪 Running Integration Test on FSMUD..."
-	@cd mudos && $(GO_EXE) run ./cmd/test-fsmud/main.go
 
 log:
 	@mkdir -p log
