@@ -78,7 +78,12 @@ with open(path, "w", encoding="utf-8") as f:
     json.dump(manifest, f, ensure_ascii=False, indent=2)
 PY
     fi
-    step "LPC 測試" lpc_tests "$run_dir"
+    # 舊版世界（engine.no_common）沒有 LPC 測試套件，改由自己的 tests/check.sh 檢查
+    if python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1], encoding="utf-8")).get("engine", {}).get("no_common") else 1)' "$dir/manifest.json"; then
+        echo "  ➖ LPC 測試（舊版世界，由 tests/check.sh 負責）"
+    else
+        step "LPC 測試" lpc_tests "$run_dir"
+    fi
 
     if [ -f "$dir/tests/check.sh" ]; then
         step "tests/check.sh" bash "$dir/tests/check.sh"

@@ -5,6 +5,7 @@
   "requires": { "driver_api": 1 },
   "name": "狂想空間-新開放",
   "name_en": "Fantasy Space",
+  "start_room": "/open/newhand/newhand.c",
   "rating": "general",
   "engine": {
     "master": "/adm/obj/master.c",
