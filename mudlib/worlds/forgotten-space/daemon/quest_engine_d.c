@@ -287,6 +287,12 @@ mapping query_quest(string qid) {
     return quest_defs[qid];
 }
 
+// 共用的 quest 指令用：整份報告（query_all_status_report）已涵蓋的任務，清單不重複列出
+int manages_quest(string qid) {
+    if (query_quest(qid)) return 1;
+    return qid == "pass_village_ceremony" && query_quest("village_pass") ? 1 : 0;
+}
+
 mapping query_quest_def(string qid) {
     return quest_defs[qid];
 }

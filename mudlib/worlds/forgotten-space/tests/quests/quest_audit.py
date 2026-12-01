@@ -173,7 +173,7 @@ def keys(o, parent_key=''):
     elif isinstance(o, list):
         for x in o: keys(x, parent_key)
 for qid,(f,q) in Q.items(): keys(q)
-cmdq = rd('cmds/cmd_quest.c')
+cmdq = rd('../../common/cmds/cmd_quest.c')  # 指令已移到 common
 ev_mgr_src = rd('daemon/event_manager.c') + '\n'.join(open(ef, encoding='utf-8', errors='replace').read() for ef in glob.glob(R + '/data/event_defs/*.json'))
 for k in sorted(used):
     quoted = '"' + k + '"'

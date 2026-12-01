@@ -63,6 +63,12 @@ int run_tests() {
         assert_equal(-1, run("practice", ""), "沒有 practice_skill() 的世界不登記 practice");
     }
 
+    // quest：所有世界都登記；清單、不認得的子指令、不存在的任務都不能出錯
+    assert_equal(1, run("quest", ""), "quest 可執行");
+    assert_equal(1, run("quests", "list"), "quest list 可執行");
+    assert_equal(1, run("quest", "info 不存在的任務"), "quest info 找不到任務只回覆訊息");
+    assert_equal(1, run("quest", "亂打"), "quest 不認得的子指令只回覆訊息");
+
     // gather：不需要特定系統，所有世界都登記；沒有目標、找不到目標、屍體都不能出錯
     object room = clone_object("/std/room.c");
     move_object(player, room);
