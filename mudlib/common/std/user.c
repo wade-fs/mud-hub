@@ -25,6 +25,7 @@ mapping quest_flags;    // 任務分支選擇紀錄
 mapping muted_channels;
 mapping explored_rooms;
 string last_location;
+mixed  *saved_inventory;  // 存檔時才填入：背包物品（([ "file": 檔名, "json": JSON 資料或 0 ])），讀檔後立即還原並清空
 string cwd;
 string in_edit;
 
@@ -58,10 +59,16 @@ void create() {
     role = "player";
     lang = "zh-TW";
     write_paths = ({});
+    enable_commands(); // living(this_object()) 才會為真，別的程式靠它分辨生物
 }
 
 // ── 設定與查詢 ──────────────────────────────────────────
-void set_id(string v)     { ::set_id(v); user_id = v; }
+void set_id(string v) {
+    ::set_id(v);
+    user_id = v;
+    // 世界沒有自訂建立角色的流程時，名稱不能停在預設的「無名氏」
+    if (!stringp(name) || name == "" || name == "無名氏") set_name(v, ({ v }));
+}
 string query_id()         { return user_id; }
 string get_id()           { return user_id; }
 void set_password(string v){ password = v; }
@@ -124,9 +131,38 @@ int query_explored(string room_path) {
 }
 
 // ── 存檔 / 讀檔 ─────────────────────────────────────────
+// 背包只存第一層物品：檔案型物品記檔名；JSON 道具（/std/json_item.c）另存它的 JSON 資料。
+// 容器裡的東西與裝備狀態不存，讀檔後物品都在背包裡、沒有穿戴。
+mixed *collect_inventory() {
+    mixed *list = ({ });
+    foreach (object ob in all_inventory(this_object())) {
+        string file = object_name(ob);
+        int pos = strsrch(file, "#");
+        if (pos != -1) file = substr(file, 0, pos);
+        mapping json = function_exists("query_json_data", ob) ? ob->query_json_data() : 0;
+        if (file == "/std/json_item.c" && !mapp(json)) continue;
+        list += ({ ([ "file": file, "json": json ]) });
+    }
+    return list;
+}
+
+void restore_inventory() {
+    if (!arrayp(saved_inventory)) return;
+    foreach (mixed entry in saved_inventory) {
+        if (!mapp(entry) || !stringp(entry["file"])) continue;
+        object ob = clone_object(entry["file"]);
+        if (!ob) continue;
+        if (mapp(entry["json"]) && function_exists("init_from_json", ob)) ob->init_from_json(entry["json"]);
+        move_object(ob, this_object());
+    }
+    saved_inventory = 0;
+}
+
 void do_save() {
     if (!user_id || user_id == "" || query_retired()) return;
+    saved_inventory = collect_inventory();
     save_object(query_save_file());
+    saved_inventory = 0; // 清單只在寫檔時使用，留著會在之後的存檔前變成過期資料
 }
 void save() { do_save(); }
 
@@ -136,8 +172,9 @@ int do_restore() {
     if (file_size(sf + ".o") > 0) {
         string who = user_id;
         restore_object(sf);
-        set_id(who); // 舊存檔的識別字清單是空的
+        set_id(who); // 舊存檔的識別字清單是空的，名稱也可能還是預設值
         recalc_stats(); // 裝備物件不存檔，衍生數值要依目前裝備重算
+        restore_inventory();
         return 1;
     }
     return 0;
@@ -206,5 +243,7 @@ void write_prompt() {
 void net_dead() {
     cleanup_editor();
     do_save();
+    // 身上的物品不隨角色銷毀自動清掉；重新登入時依存檔另外建立
+    foreach (object item in all_inventory(this_object())) destruct(item);
     destruct(this_object());
 }

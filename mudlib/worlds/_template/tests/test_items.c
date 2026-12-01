@@ -75,6 +75,18 @@ int run_tests() {
     assert_equal(base_atk, again->query_attack(), "讀檔後沒有殘留的裝備加成");
     assert_true(!again->query_equip("weapon"), "讀檔後武器欄是空的");
 
+    // 背包物品會存檔：JSON 道具連同它的資料一起還原，裝備狀態不還原
+    object restored = present("sword", again);
+    assert_true(objectp(restored), "讀檔後背包裡的木劍還在");
+    if (restored) {
+        object saved_player = player;
+        player = again;
+        run("wield", "sword");
+        player = saved_player;
+        assert_equal(base_atk + 3, again->query_attack(), "還原的木劍保有 JSON 屬性，可以重新裝備");
+        destruct(restored);
+    }
+
     rm("/data/user/item_tester.o");
     destruct(again);
     destruct(dummy);

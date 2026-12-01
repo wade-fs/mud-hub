@@ -147,7 +147,7 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 - `gather`（`collect`）指令由 `common` 提供，世界不覆寫，也沒有系統需求。採集由世界資料決定：房間的 `do_gather(me, arg)`、房間 `can_gather_herb` 加上 `/daemon/world_state_d.c` 的 `gather_herb(me)`、目標物件的 `do_gather(me, arg)`、屍體的 `query_harvest_data()` / `set_harvest_data()`（`([ "chance": 機率, "file": 物品檔 ])`）。
 - `quest`（`quests`、`task`、`tasks`）指令由 `common` 提供，世界不覆寫。任務引擎 `/daemon/quest_engine_d.c`（`common` 有預設版，世界可覆蓋）實作 `string query_all_status_report(object who)` 時先整份顯示，並可用 `int manages_quest(string qid)` 告訴清單哪些任務已涵蓋、不要重複列出（預設為 `query_quest(qid)` 有定義）；其餘任務依 `/secure/quest_d.c` 的 `query_quest_info(qid)`（舊式，含目標進度）或引擎的任務定義列出。引擎有 `accept_quest()` 才開放 `accept`、`choose`、`info` 子指令。
 - JSON 裝備範例見 `_template/items/`：`item_type` 為 `weapon` 或 `armour`，部位與數值寫在 `props`（`slot`、`attack`、`defence`、`slot_name`）。
-- `common/std/user.c` 不保存背包與裝備，重新登入後物品會消失；需要保存的世界要自行實作。
+- `common/std/user.c`（`_template` 與新世界使用）存檔時保存背包第一層物品：檔案型物品記檔名，JSON 道具（`/std/json_item.c`）連同 JSON 資料；容器裡的東西與裝備狀態不保存，讀檔後物品都在背包裡、沒有穿戴。`net_dead()` 存檔後會銷毀角色與身上的物品物件。它的 `create()` 呼叫 `enable_commands()`（`living()` 為真），`set_id()` 在名稱還是預設的「無名氏」時以帳號名稱當名稱。自己有 `std/user.c` 的世界要自行處理這幾件事。
 - 玩家說話時，同房間的 NPC 由 `catch_tell` 收到 `名字 說：「內容」`（`std/npc.c` 依這個格式解析關鍵字與任務口令）。NPC 的延遲回話（`call_out`）沒有目前玩家，因此 NPC 之間不會互相觸發。
 - 檔案可以搬進 Common 的條件：它繼承、引用、載入的每個檔案也都在 Common，而且沒有寫死世界內容的路徑。
 - 世界差異放在世界自己的 `include/*.h`、`data/` 與 manifest：Common 的程式 `#include` 時會先查 World 層。
