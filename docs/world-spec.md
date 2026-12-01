@@ -25,7 +25,10 @@
 
 多世界模式下，不合格的世界會被略過；單一世界模式（`cmd/fsmud`）下伺服器不啟動。沒有 `manifest.json` 的 mudlib 在單一世界模式照舊可用。
 
-**新增世界**：`python3 mudlib/tools/new_world.py <world_id> --name <名稱>`，再執行 `make test-worlds`。不需修改 Gateway 程式、建置設定或 CI。
+**新增世界**：執行 `python3 mudlib/tools/new_world.py`，缺少的值會逐一提問，建立前顯示摘要供確認與修改。也可用參數提供：`<world_id> --name <名稱> [--publisher <帳號>] [--host <主機>] [--dir <位置>]`；`-y` 或非終端機執行時不提問。
+
+- 沒有發佈帳號是**內建世界**：建立在 `mudlib/worlds/<world_id>/`，之後執行 `make test-worlds`。不需修改 Gateway 程式、建置設定或 CI。
+- 給了發佈帳號是**上傳世界**：`manifest.json` 加入 `publisher`，預設建立在本儲存庫之外，內容放到自己的 git 儲存庫發佈（見 `world-publishing.md`）。
 
 `mudlib/worlds/` 下不以 `_`、`.` 開頭的目錄**整個打包**進正式映像與發行檔，只放世界運作需要的檔案（給玩家在遊戲內閱讀的文字也算）。小說原稿等素材放在本儲存庫以外。未完成的世界不要放在這裡提交或部署。
 

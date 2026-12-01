@@ -22,6 +22,10 @@
 
 線上上傳在第 5 階段才開啟。
 
+## 建立要上傳的世界
+
+`python3 mudlib/tools/new_world.py`，回答發佈用的平台帳號。它從 `_template` 建立世界並寫好 `publisher`；目標可以是剛 clone 的空儲存庫（可含 `README.md`、`LICENSE`、`.gitignore`）。
+
 ## 第 1 階段規則
 
 | 項目 | 規則 |
