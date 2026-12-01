@@ -130,6 +130,8 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 - 全域變數不可與函式同名（包括繼承來的函式）：變數會蓋掉函式。例如角色檔宣告 `string id;` 會讓 `present()` 找不到玩家，帳號請用 `user_id`。`restore_object` 不會以存檔內容覆蓋函式。
 - 目前不開放攻擊玩家。世界裡會傷害目標的指令或招式，要在扣資源前呼叫 `load_object("/secure/pk_d.c")->refuse_player_attack(me, target)`，回傳 1 就停止；治療類不受限。
 - 角色檔（`std/user.c`）覆寫 `common` 版本時，要 `inherit "/std/retire.c"`，並在存檔函式裡於 `query_retired()` 為真時直接返回；否則 `suicide` 不能使用，或退場的舊角色會被寫回存檔。
+- `net_dead()` 要在存檔後把角色物件銷毀。每次登入都會建立新物件並讀存檔，留下舊的會變成同一 ID 的分身，給它的物品不會被保存。角色有跟隨與寵物功能時 `inherit "/std/offline.c"`，存檔後呼叫 `remove_offline_body()`（一併解除跟隨、移除寵物與身上的物品物件）。排在角色身上的 `call_out` 會跟著消失，需要延續的狀態（例如死亡後等待復活）要在 `setup()` 補上。
+- 覆寫 `std/login.c` 時，輸入處理函式不可與角色方法同名（尤其是 `get_id`）：別的程式對 `users()` 裡的物件呼叫角色方法時，停在登入畫面的連線會執行到它，並接走呼叫者的下一句輸入。`find_player` 會略過 `/std/login.c` 物件，但 `users()` 仍包含它們。
 - `common` 的指令需要世界目錄配置時，由世界在 `include/config.h` 定義，`common` 用 `#ifndef` 提供預設值。例如巫師不需另外授權就能 `clone` 的目錄是 `WIZARD_CLONE_PATHS`（預設對應 `_template` 的配置）。
 - 指令詞可以有各語言的版本：指令實作 `mapping query_localized_verbs()`，回傳 `([ 原指令詞: ([ 語言: 詞 ]) ])`。任何語言的詞都能輸入，`main()` 收到的是原指令詞；指令清單與 `help` 只列玩家語言的詞。
 - 物品指令分成多個檔案，世界可個別用 `exclude_cmds` 排除：`cmd_inventory.c`（`inventory`、`i`、`wear`、`wield`、`remove`）、`cmd_get.c`、`cmd_take.c`（`get` 的同義詞）、`cmd_drop.c`、`cmd_give.c`、`cmd_appraise.c`（`appraise`、`identify`）。說明只列出該世界登記了的 `give`、`appraise`。

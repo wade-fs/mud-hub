@@ -82,7 +82,7 @@ void get_language(string input) {
         return;
     }
     write("\n" + _t("prompt_id") + " ");
-    input_to("get_id");
+    input_to("input_account_id");
 }
 
 // 角色權限跟隨伺服器的管理者設定
@@ -140,16 +140,17 @@ void enter_game(object user) {
     }
 }
 
-void get_id(string id) {
+// 不可命名為 get_id：別人對連線中的物件呼叫 get_id() 時會執行到這裡，並接走對方下一句輸入
+void input_account_id(string id) {
     if (!id || id == "") {
         write("$RED$" + _t("prompt_id_empty") + "$NOR$" + " ");
-        input_to("get_id");
+        input_to("input_account_id");
         return;
     }
     
     if (!valid_account_id(id)) {
         write("$RED$帳號只能使用英文字母、數字、_ 與 -，最多 32 個字元。$NOR$\n" + _t("prompt_id") + " ");
-        input_to("get_id");
+        input_to("input_account_id");
         return;
     }
     current_id = id;

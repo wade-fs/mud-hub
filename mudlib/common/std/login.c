@@ -65,7 +65,7 @@ void logon() {
         return;
     }
     write(_t("prompt_id") + " ");
-    input_to("get_id");
+    input_to("input_account_id");
 }
 
 // 已通過平台認證：不詢問帳號密碼
@@ -95,16 +95,17 @@ void apply_platform_role(object user) {
     }
 }
 
-void get_id(string input) {
+// 不可命名為 get_id：別人對連線中的物件呼叫 get_id() 時會執行到這裡，並接走對方下一句輸入
+void input_account_id(string input) {
     if (!input || input == "") {
         write(_t("prompt_id_empty") + " ");
-        input_to("get_id");
+        input_to("input_account_id");
         return;
     }
     current_id = lower_case(trim(input));
     if (!valid_account_id(current_id)) {
         write("帳號只能使用英文字母、數字、_ 與 -，最多 32 個字元。\n" + _t("prompt_id") + " ");
-        input_to("get_id");
+        input_to("input_account_id");
         return;
     }
     write(_t("prompt_pass") + " ");

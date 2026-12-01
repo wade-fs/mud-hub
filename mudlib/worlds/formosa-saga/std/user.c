@@ -7,6 +7,7 @@
 inherit "/std/living.c";
 inherit "/std/combat.c";
 inherit "/std/retire.c";
+inherit "/std/offline.c";
 
 // ── 屬性宣告 ────────────────────────────────────────────
 string user_id, password, role; // 不可命名為 id：會蓋掉 id() 函式
@@ -110,6 +111,7 @@ void cleanup_editor() {
 void net_dead() {
     cleanup_editor();
     save();
+    remove_offline_body();
 }
 
 // 🚀 新增：物件銷毀處理 (由系統呼叫)
@@ -193,6 +195,9 @@ void setup() {
     mapping cmds = load_object("/secure/command_d.c")->query_categorized_commands(l);
     write(sprintf("{\"ui\": \"commands\", \"title\": \"%s\", \"data\": %s}", 
         lang_d->translate("label_commands", l), json_encode(cmds)));
+
+    // 死亡後、復活前就離線的話，排定的復活已隨舊角色消失，這裡補上
+    if (is_dead) revive();
 }
 
 int process_input(string input) {
@@ -414,7 +419,10 @@ int save() {
         }
     }
 
-	return save_object(query_save_file());
+	int saved = save_object(query_save_file());
+	// 清單只在寫檔時使用。留在線上的角色身上，之後的 setup() 會照著再複製一份物品
+	saved_inventory = ({ });
+	return saved;
 }
 
 int restore() { return restore_object(query_save_file()); }
