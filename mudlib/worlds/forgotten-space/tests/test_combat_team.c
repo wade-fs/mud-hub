@@ -41,7 +41,7 @@ void run_tests(object me) {
     // 4. 測試戰利品綁定 (Loot Binding)
     object slime = clone_object("/npc/slime.c");
     slime->set_name("測試史萊姆");
-    object room = load_object("/area/newbie/room_4_4.c");
+    object room = load_object("/d/village/square.c");
     move_object(slime, room);
     
     // 模擬隊長擊殺史萊姆

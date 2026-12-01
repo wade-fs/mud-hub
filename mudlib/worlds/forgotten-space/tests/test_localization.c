@@ -4,7 +4,7 @@ inherit "/std/test_case.c";
 void run_tests(object me) {
     start_test("廣播訊息本地化驗證 (NPC 姓名)");
 
-    object room = load_object("/area/newbie/room_4_4.c");
+    object room = load_object("/d/village/square.c");
     object player_tw = clone_object("/std/user.c");
     object player_en = clone_object("/std/user.c");
     object npc = clone_object("/npc/guard.c");

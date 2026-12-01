@@ -12,7 +12,7 @@ void run_tests(object me) {
     }
     me->set_skill("taming", 200); 
     
-    object room = load_object("/area/newbie/room_6_6.c");
+    object room = load_object("/d/village/square.c");
     move_object(me, room);
 
     // 1. 測試馴服

@@ -14,10 +14,10 @@ void run_tests(object me) {
     write("當前測試物件角色: " + me->query_role() + "\n");
 
     // 1. 測試 Wizard 寫入權限
-    // 巫師應該可以寫入 /area/
-    int res = write_file("/area/test_touch.txt", "wizard test", 1);
-    assert_equal(1, res, "Wizard 應該具有 /area/ 寫入權限");
-    rm("/area/test_touch.txt");
+    // 巫師應該可以寫入 /item/
+    int res = write_file("/item/test_touch.txt", "wizard test", 1);
+    assert_equal(1, res, "Wizard 應該具有 /item/ 寫入權限");
+    rm("/item/test_touch.txt");
 
     // 巫師應該可以寫入 /npc/
     res = write_file("/npc/test_touch.txt", "wizard test", 1);

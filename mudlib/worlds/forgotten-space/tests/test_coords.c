@@ -11,7 +11,7 @@ void run_tests(object me) {
     
     // 如果玩家不在房間中，先移入起始點
     if (!environment(me)) {
-        me->move(load_object("/area/newbie/room_0_0.c"), "teleport");
+        me->move(load_object("/d/routes/tiger_leap_gorge.c"), "teleport");
     }
     
     mixed start_coords = me->query_coordinate();
@@ -20,12 +20,12 @@ void run_tests(object me) {
         return;
     }
     
-    // 假設我們在 (0,0,0)
+    // 起點是 (3,3,0)
     write("當前坐標: " + start_coords[0] + "," + start_coords[1] + "," + start_coords[2] + "
 ");
     
     // 移動到洞穴
-    me->move(load_object("/area/cave/cave_0_0_minus1.c"), "down");
+    me->move(load_object("/d/routes/under_whirlpool_cave.c"), "down");
     
     mixed new_coords = me->query_coordinate();
     if (!new_coords) {

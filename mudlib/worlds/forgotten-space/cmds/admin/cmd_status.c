@@ -41,7 +41,7 @@ int main(object me, string verb, string arg) {
         }
 
         // 簡單判定房間與物品 (根據目錄或繼承特徵)
-        if (strsrch(name, "/area/") == 0 || strsrch(name, "/mudlib/area/") == 0) {
+        if (strsrch(name, "/d/") == 0) {
             rooms++;
             continue;
         }

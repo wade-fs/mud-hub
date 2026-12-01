@@ -159,9 +159,8 @@ void setup() {
 
     // 處理進入世界的位置
     if (last_location && last_location != "" && last_location != "/") {
-        // 🚀 核心修正：如果上次地點在創界 (Genesis World) 或舊版遠端緩存，自動導向起始點
-        // 確保玩家不會卡在創界或緩存目錄中登入
-        if (strsrch(last_location, "/area/lm/") == 0 || strsrch(last_location, FS_CACHE_DIR) == 0) {
+        // 如果上次地點在舊版遠端緩存，自動導向起始點，確保玩家不會卡在緩存目錄中登入
+        if (strsrch(last_location, FS_CACHE_DIR) == 0) {
             last_location = query_start_room();
         }
 

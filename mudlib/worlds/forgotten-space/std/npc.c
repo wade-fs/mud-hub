@@ -21,7 +21,7 @@ int     behaviour;     // 位元旗標：BEHAV_AGGRESSIVE | BEHAV_GUARD | BEHAV_
 int     aggro_range;   // 主動攻擊偵測範圍（格數，0=不主動）
 int     flee_hp_pct;   // 逃跑血量百分比 (預設 20)
 int     flee_chance;   // 逃跑成功機率 (0~100, 預設 50)
-mixed   patrol_rooms;  // 巡邏路線 ({"/area/newbie/room_x_y.c", ...})
+mixed   patrol_rooms;  // 巡邏路線 ({"/d/village/square.c", ...})
 int     patrol_idx;    // 目前巡邏位置索引
 int     sight_flags;   // 位元旗標: 1=夜視, 2=水中視覺, 4=隱形偵測
 string  special_atk;   // 特殊攻擊名稱（空=無）

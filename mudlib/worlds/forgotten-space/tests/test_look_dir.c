@@ -4,9 +4,9 @@ inherit "/std/test_case.c";
 void run_tests(object me) {
     start_test("look <方向> 功能驗證");
 
-    object room = load_object("/area/newbie/room_4_4.c");
+    object room = load_object("/d/village/square.c");
     if (!room) {
-        throw("無法載入中央廣場 (room_4_4)");
+        throw("無法載入黑石鋪青石街市 (square)");
     }
 
     object player = clone_object("/std/user.c");

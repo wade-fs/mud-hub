@@ -7,7 +7,7 @@ inherit "/std/container.c";
 
 string  short_desc;    // 房間標題
 string  long_desc;     // 房間描述
-mapping exits;         // 出口表：([ "north": "/area/..." ])
+mapping exits;         // 出口表：([ "north": "/d/village/mine.c" ])
 mixed   item_ids;      // 房間內可互動的裝飾物描述表
 
 // 🚀 新增：隱藏元素 (用於 search)
