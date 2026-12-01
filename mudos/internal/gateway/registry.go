@@ -126,6 +126,9 @@ type worldSpec struct {
 	readOnly bool
 	// timeout 大於 0 時限制啟動時間
 	timeout time.Duration
+	// uploaded 與 publisher 由伺服器決定，供大廳標示；不得取自 manifest
+	uploaded  bool
+	publisher string
 }
 
 // loadBuiltin 載入映像中的一個世界。目錄內沒有 manifest.json 時視為非世界目錄，直接略過。
@@ -210,7 +213,9 @@ func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Dura
 		}
 	}
 
-	return NewDriverRuntime(mf, drv, spec.dir), nil
+	rt := NewDriverRuntime(mf, drv, spec.dir)
+	rt.uploaded, rt.publisher = spec.uploaded, spec.publisher
+	return rt, nil
 }
 
 // startDriver 建立並啟動 Driver。timeout 大於 0 時逾時即放棄，之後若啟動完成則立刻停止。

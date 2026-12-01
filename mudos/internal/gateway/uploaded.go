@@ -45,6 +45,9 @@ func loadUploaded(reg *Registry, cfg Config) {
 	slices.SortFunc(entries, func(a, b worldstore.Entry) int { return strings.Compare(a.WorldID, b.WorldID) })
 	for _, e := range entries {
 		switch {
+		case e.TakenDown:
+			log.Printf("⛔ 上傳世界 %s 已被管理者下架：%s", e.WorldID, e.TakedownReason)
+			continue
 		case e.Disabled:
 			log.Printf("⏸️ 上傳世界 %s 已停用：%s", e.WorldID, e.DisabledReason)
 			continue
@@ -117,12 +120,17 @@ func SetAsideFailedData(cfg Config, worldID string) error {
 	if err := os.MkdirAll(failed, 0o755); err != nil {
 		return err
 	}
-	// 同一個 ID 只保留最近一次，避免佔滿磁碟
-	target := filepath.Join(failed, worldID)
-	if err := os.RemoveAll(target); err != nil {
+	// 所有世界合計只保留最近一次：換 ID 反覆發佈失敗也不會累積佔滿磁碟
+	older, err := os.ReadDir(failed)
+	if err != nil {
 		return err
 	}
-	return os.Rename(data, target)
+	for _, o := range older {
+		if err := os.RemoveAll(filepath.Join(failed, o.Name())); err != nil {
+			return err
+		}
+	}
+	return os.Rename(data, filepath.Join(failed, worldID))
 }
 
 // StartUploaded 啟動 e 指定的版本，但不註冊。呼叫端必須確保同一 world_id 沒有其他 Driver
@@ -166,7 +174,8 @@ func StartUploaded(cfg Config, store *worldstore.Store, e worldstore.Entry) (Wor
 		cleanUp = 5 * time.Minute
 	}
 	// 版本目錄名稱每次更新都不同，身分紀錄使用固定的 world_id
-	return startWorld(cfg, worldSpec{manifest: mf, dir: dir, dirName: e.WorldID, readOnly: true, timeout: timeout}, masterFile, cleanUp)
+	spec := worldSpec{manifest: mf, dir: dir, dirName: e.WorldID, readOnly: true, timeout: timeout, uploaded: true, publisher: e.OwnerName}
+	return startWorld(cfg, spec, masterFile, cleanUp)
 }
 
 func loadUploadedWorld(reg *Registry, cfg Config, store *worldstore.Store, e worldstore.Entry) error {

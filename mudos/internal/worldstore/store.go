@@ -31,8 +31,10 @@ type Entry struct {
 	WorldID string `json:"world_id"`
 	// OwnerID 是平台帳號的穩定 ID
 	OwnerID string `json:"owner_id"`
-	URL     string `json:"url"`
-	Ref     string `json:"ref"`
+	// OwnerName 是發佈時的帳號名稱，只用於顯示；權限一律以 OwnerID 判斷
+	OwnerName string `json:"owner_name,omitempty"`
+	URL       string `json:"url"`
+	Ref       string `json:"ref"`
 	// Commit 是目前使用的版本，同時是版本目錄的名稱
 	Commit string `json:"commit"`
 	// Previous 是上一個版本，保留其目錄供退回
@@ -40,6 +42,11 @@ type Entry struct {
 	// Disabled 由伺服器在世界無法啟動時設定；成功發佈後清除
 	Disabled       bool   `json:"disabled,omitempty"`
 	DisabledReason string `json:"disabled_reason,omitempty"`
+	// TakenDown 只由管理者設定與解除。與 Disabled 分開：擁有者重新發佈不能清除它
+	TakenDown      bool   `json:"taken_down,omitempty"`
+	TakedownReason string `json:"takedown_reason,omitempty"`
+	// TakedownBy 是下架的管理者帳號名稱
+	TakedownBy string `json:"takedown_by,omitempty"`
 }
 
 type registry struct {

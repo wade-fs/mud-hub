@@ -23,8 +23,11 @@ const ShutdownTimeout = 20 * time.Second
 
 type unloadRequest struct {
 	worldID string // 空字串代表全部（伺服器關機）
+	notice  string // 單一世界卸載時給該世界玩家的訊息
 	reply   chan []unloading
 }
+
+const defaultUnloadNotice = "世界暫時關閉（可能正在更新），請稍後再進入"
 
 type unloading struct {
 	rt      gateway.WorldRuntime
@@ -88,19 +91,24 @@ func (h *Hub) refreshLobby() {
 // ctx 到期時（例如該世界的 LPC 卡在迴圈中）仍會停止其背景排程並回傳錯誤；
 // 此時尚未處理的玩家可能沒有存檔，卡住的 goroutine 要到程序結束才會消失。
 func (h *Hub) UnloadWorld(ctx context.Context, worldID string) error {
+	return h.UnloadWorldWithNotice(ctx, worldID, defaultUnloadNotice)
+}
+
+// UnloadWorldWithNotice 與 UnloadWorld 相同，但指定給該世界玩家的訊息
+func (h *Hub) UnloadWorldWithNotice(ctx context.Context, worldID, notice string) error {
 	if worldID == "" {
 		return errors.New("world id is required")
 	}
-	return h.unload(ctx, worldID)
+	return h.unload(ctx, worldID, notice)
 }
 
 // Shutdown 停止接受新玩家並卸載所有世界
 func (h *Hub) Shutdown(ctx context.Context) error {
-	return h.unload(ctx, "")
+	return h.unload(ctx, "", "")
 }
 
-func (h *Hub) unload(ctx context.Context, worldID string) error {
-	req := unloadRequest{worldID: worldID, reply: make(chan []unloading, 1)}
+func (h *Hub) unload(ctx context.Context, worldID, notice string) error {
+	req := unloadRequest{worldID: worldID, notice: notice, reply: make(chan []unloading, 1)}
 	select {
 	case h.unloads <- req:
 	case <-ctx.Done():
@@ -167,7 +175,7 @@ func (h *Hub) handleUnload(req unloadRequest) {
 					if !all {
 						h.sendToClient(client, Message{
 							Type: "world_error", From: "system", To: client.ID, WorldID: id,
-							Payload: "世界暫時關閉（可能正在更新），請稍後再進入",
+							Payload: req.notice,
 						})
 					}
 				}

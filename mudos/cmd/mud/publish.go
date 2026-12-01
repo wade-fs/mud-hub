@@ -18,7 +18,7 @@ const publishCooldown = 30 * time.Second
 
 // publishAPI 組裝世界發佈所需的元件
 func publishAPI(cfg gateway.Config, reg *gateway.Registry, hub *signaling.Hub, mode publish.Mode, publicHost string,
-	auth *platformlink.Service, fed *fedlink.Service) (*publish.API, error) {
+	limits publish.Limits, auth *platformlink.Service, fed *fedlink.Service) (*publish.API, error) {
 	uploader := &repository.Uploader{
 		// 暫存目錄與版本目錄在同一個檔案系統，安裝版本時只需改名
 		StagingDir: filepath.Join(cfg.UploadedDir, ".staging"),
@@ -30,7 +30,7 @@ func publishAPI(cfg gateway.Config, reg *gateway.Registry, hub *signaling.Hub, m
 		return nil, err
 	}
 	manager, err := publish.New(publish.Config{
-		Gateway: cfg, Registry: reg, Hub: hub, Fetcher: uploader, AccountsPath: auth.AccountsPath(),
+		Gateway: cfg, Registry: reg, Hub: hub, Fetcher: uploader, AccountsPath: auth.AccountsPath(), Limits: limits,
 		Wire: func(rt gateway.WorldRuntime) {
 			auth.WireWorld(rt)
 			fed.WireWorld(hub, rt)

@@ -1,9 +1,9 @@
 package gateway
 
 import (
-	"mudos/internal/confine"
 	"fmt"
 	"log"
+	"mudos/internal/confine"
 	"path/filepath"
 	"runtime/debug"
 
@@ -29,6 +29,9 @@ type WorldInfo struct {
 	I18nOverrides map[string]map[string]string `json:"i18n_overrides,omitempty"`
 	OnlineCount   int                          `json:"online_count"`
 	HasTheme      bool                         `json:"has_theme"`
+	// Uploaded 表示玩家上傳的世界；Publisher 是上傳者的帳號名稱
+	Uploaded  bool   `json:"uploaded,omitempty"`
+	Publisher string `json:"publisher,omitempty"`
 }
 
 // WorldRuntime 抽象單一世界的執行期介面，隔離 Gateway 與底層 Driver 實作
@@ -62,6 +65,9 @@ type DriverRuntime struct {
 	manifest WorldManifest
 	driver   *driver.Driver
 	themeDir string
+
+	uploaded  bool
+	publisher string
 }
 
 // NewDriverRuntime 建立以 Go Driver 執行的世界實例包裝器
@@ -104,6 +110,8 @@ func (r *DriverRuntime) Info() WorldInfo {
 		I18nOverrides: r.manifest.I18nOverrides,
 		OnlineCount:   online,
 		HasTheme:      r.themeDir != "",
+		Uploaded:      r.uploaded,
+		Publisher:     r.publisher,
 	}
 }
 

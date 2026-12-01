@@ -1,6 +1,6 @@
 package publish
 
-// 發佈的 HTTP 介面。抓取最多要兩分鐘，因此發佈在背景執行，客戶端輪詢結果；
+// 發佈與管理的 HTTP 介面。抓取最多要兩分鐘，因此發佈在背景執行，客戶端輪詢結果；
 // 連線中斷不會讓切換版本停在一半。
 
 import (
@@ -59,7 +59,7 @@ type Job struct {
 	Message string `json:"message,omitempty"`
 }
 
-// API 提供 /api/worlds/mine 與 /api/worlds/publish
+// API 提供發佈（/api/worlds/mine、publish）與管理（uploaded、takedown、restore）的路由
 type API struct {
 	Manager *Manager
 	Mode    Mode
@@ -83,8 +83,12 @@ const (
 	jobTimeout     = 5 * time.Minute
 )
 
-// Register 掛上路由；上傳關閉時不掛，網頁據此隱藏功能
+// Register 掛上路由。管理路由一律掛上：關閉上傳後，已上傳的世界仍會載入，管理者要能下架。
+// 上傳關閉時不掛發佈路由，網頁據此隱藏功能。
 func (a *API) Register(mux *http.ServeMux) {
+	mux.HandleFunc("/api/worlds/uploaded", a.uploaded)
+	mux.HandleFunc("/api/worlds/takedown", a.takedown)
+	mux.HandleFunc("/api/worlds/restore", a.restore)
 	if a.Mode == ModeOff {
 		return
 	}
@@ -125,9 +129,15 @@ func (a *API) mine(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "伺服器錯誤")
 		return
 	}
-	// 擁有者 ID 是內部識別，不需要送出
+	usage, err := a.Manager.Usage(account)
+	if err != nil {
+		log.Printf("⚠️ publish: %v", err)
+		fail(w, http.StatusInternalServerError, "伺服器錯誤")
+		return
+	}
+	// 擁有者 ID 是內部識別；是哪位管理者下架的只給管理者看
 	for i := range worlds {
-		worlds[i].OwnerID = ""
+		worlds[i].OwnerID, worlds[i].TakedownBy = "", ""
 	}
 	a.mu.Lock()
 	var job *Job
@@ -141,21 +151,51 @@ func (a *API) mine(w http.ResponseWriter, r *http.Request) {
 		"can_publish": a.allowed(account),
 		"job":         job,
 		"worlds":      worlds,
+		"limits":      usage,
 	})
 }
 
-func (a *API) publish(w http.ResponseWriter, r *http.Request) {
+// writeRequest 是所有寫入請求共同的檢查，並解析 JSON 內容。不通過時已回覆。
+func (a *API) writeRequest(w http.ResponseWriter, r *http.Request, body any, authorize func(Account) string) (Account, bool) {
 	if r.Method != http.MethodPost {
 		fail(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+		return Account{}, false
 	}
 	if !a.CheckOrigin(r) {
 		fail(w, http.StatusForbidden, "origin not allowed")
-		return
+		return Account{}, false
 	}
 	// 要求 JSON 內容類型，使跨站表單無法送出
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		fail(w, http.StatusUnsupportedMediaType, "content type must be application/json")
+		return Account{}, false
+	}
+	account, ok := a.Authenticate(r)
+	if !ok {
+		fail(w, http.StatusUnauthorized, "請先登入")
+		return Account{}, false
+	}
+	if refusal := authorize(account); refusal != "" {
+		fail(w, http.StatusForbidden, refusal)
+		return Account{}, false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody)).Decode(body); err != nil {
+		fail(w, http.StatusBadRequest, "invalid request")
+		return Account{}, false
+	}
+	return account, true
+}
+
+func adminOnly(account Account) string {
+	if account.Admin {
+		return ""
+	}
+	return "需要管理者權限"
+}
+
+func (a *API) uploaded(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		fail(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
 	account, ok := a.Authenticate(r)
@@ -163,13 +203,75 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "請先登入")
 		return
 	}
-	if !a.allowed(account) {
-		fail(w, http.StatusForbidden, "目前只開放管理者發佈世界")
+	if refusal := adminOnly(account); refusal != "" {
+		fail(w, http.StatusForbidden, refusal)
 		return
 	}
+	worlds, err := a.Manager.All()
+	var usage Usage
+	if err == nil {
+		usage, err = a.Manager.Usage(account)
+	}
+	if err != nil {
+		log.Printf("⚠️ publish: %v", err)
+		fail(w, http.StatusInternalServerError, "伺服器錯誤")
+		return
+	}
+	for i := range worlds {
+		worlds[i].OwnerID = ""
+	}
+	reply(w, http.StatusOK, map[string]any{"worlds": worlds, "limits": usage})
+}
+
+type manageRequest struct {
+	WorldID string `json:"world_id"`
+	Reason  string `json:"reason"`
+}
+
+func (a *API) takedown(w http.ResponseWriter, r *http.Request) {
+	a.manage(w, r, func(account Account, req manageRequest) (string, error) {
+		return a.Manager.TakeDown(account, req.WorldID, req.Reason)
+	})
+}
+
+func (a *API) restore(w http.ResponseWriter, r *http.Request) {
+	a.manage(w, r, func(account Account, req manageRequest) (string, error) {
+		return a.Manager.Restore(account, req.WorldID)
+	})
+}
+
+// manage 同步執行管理操作：要卸載或啟動世界，最久約數十秒。連線中斷不影響操作完成。
+func (a *API) manage(w http.ResponseWriter, r *http.Request, action func(Account, manageRequest) (string, error)) {
+	var req manageRequest
+	account, ok := a.writeRequest(w, r, &req, adminOnly)
+	if !ok {
+		return
+	}
+	if req.WorldID == "" {
+		fail(w, http.StatusBadRequest, "需要 world_id")
+		return
+	}
+	message, err := action(account, req)
+	switch {
+	case errors.Is(err, ErrRejected):
+		fail(w, http.StatusBadRequest, err.Error())
+	case err != nil:
+		log.Printf("⚠️ publish: 管理者 %s: %v", account.Name, err)
+		fail(w, http.StatusInternalServerError, "操作失敗，詳細原因記錄在伺服器")
+	default:
+		reply(w, http.StatusOK, map[string]any{"message": message})
+	}
+}
+
+func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 	var req Request
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody)).Decode(&req); err != nil {
-		fail(w, http.StatusBadRequest, "invalid request")
+	account, ok := a.writeRequest(w, r, &req, func(account Account) string {
+		if a.allowed(account) {
+			return ""
+		}
+		return "目前只開放管理者發佈世界"
+	})
+	if !ok {
 		return
 	}
 	if req.Ref == "" || (req.URL == "" && req.WorldID == "") {

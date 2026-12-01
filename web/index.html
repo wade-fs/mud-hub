@@ -323,9 +323,10 @@
             font-size: 11px; color: var(--text-main); background: var(--bg-secondary);
             border: 1px solid var(--border-color); padding: 2px 7px; border-radius: 4px;
         }
-        #my-worlds { margin-top: 26px; border-top: 1px solid var(--border-color); padding-top: 16px; display: none; }
-        #my-worlds.active { display: block; }
-        #my-worlds h2 { font-size: 17px; margin: 0 0 8px 0; color: #fff; }
+        .world-uploaded { font-size: 11px; color: #fcd34d; margin-top: 4px; overflow-wrap: anywhere; }
+        #my-worlds, #admin-worlds { margin-top: 26px; border-top: 1px solid var(--border-color); padding-top: 16px; display: none; }
+        #my-worlds.active, #admin-worlds.active { display: block; }
+        #my-worlds h2, #admin-worlds h2 { font-size: 17px; margin: 0 0 8px 0; color: #fff; }
         .mw-hint { font-size: 12px; color: var(--text-muted); line-height: 1.7; margin-bottom: 10px; overflow-wrap: anywhere; }
         .mw-hint code { background: var(--bg-card); padding: 1px 6px; border-radius: 4px; color: var(--text-main); user-select: all; }
         .mw-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -335,8 +336,8 @@
         }
         #mw-url { flex: 3 1 260px; }
         #mw-ref { flex: 1 1 120px; }
-        #mw-status { font-size: 13px; margin: 10px 0; min-height: 1.2em; white-space: pre-wrap; overflow-wrap: anywhere; }
-        #mw-status.failed { color: #fca5a5; }
+        #mw-status, #aw-status { font-size: 13px; margin: 10px 0; min-height: 1.2em; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #mw-status.failed, #aw-status.failed { color: #fca5a5; }
         .mw-world { background: rgba(26, 33, 48, 0.94); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
         .mw-world-info { font-size: 12px; color: var(--text-muted); margin: 4px 0 8px 0; overflow-wrap: anywhere; }
         .mw-world input { flex: 0 1 160px; }
@@ -569,8 +570,15 @@
                     <input id="mw-ref" placeholder="分支或標籤" autocapitalize="none" spellcheck="false" required>
                     <button type="submit" class="tool-btn" id="mw-submit">發佈</button>
                 </form>
+                <div class="mw-hint" id="mw-limits"></div>
                 <div id="mw-status" role="status"></div>
                 <div id="mw-list"></div>
+            </section>
+            <section id="admin-worlds">
+                <h2>🛡️ 管理上傳世界</h2>
+                <div class="mw-hint" id="aw-usage"></div>
+                <div id="aw-status" role="status"></div>
+                <div id="aw-list"></div>
             </section>
         </div>
     </div>
@@ -714,6 +722,13 @@ function renderLobby(worlds) {
             enEl.textContent = w.name_en;
             titleWrap.appendChild(enEl);
         }
+        // 名稱與簡介由世界作者決定，來源標示只依伺服器給的欄位
+        if (w.uploaded) {
+            const originEl = document.createElement("div");
+            originEl.className = "world-uploaded";
+            originEl.textContent = w.publisher ? `🧩 玩家上傳（作者帳號：${w.publisher}）` : "🧩 玩家上傳";
+            titleWrap.appendChild(originEl);
+        }
         const onlineEl = document.createElement("div");
         onlineEl.className = "world-online";
         onlineEl.textContent = `${w.online_count ?? 0} 人在線`;
@@ -790,21 +805,28 @@ function renderMyWorlds(data) {
     else if (running) setMyWorldStatus("處理中，最多需要幾分鐘…", false);
     else if (data.job) setMyWorldStatus(data.job.message || "", data.job.state === "failed");
 
+    const limits = data.limits;
+    document.getElementById("mw-limits").textContent = !limits ? "" :
+        `世界名額：全站已使用 ${limits.used}/${limits.total}` +
+        (limits.per_account ? `，你的帳號 ${limits.owned}/${limits.per_account}` : "") +
+        "。名額只限制新增世界，更新不受影響。";
+
     const list = document.getElementById("mw-list");
     list.replaceChildren();
     (data.worlds || []).forEach(w => {
         const box = document.createElement("div");
         box.className = "mw-world";
         const title = document.createElement("strong");
-        const state = w.running ? "執行中" : (w.disabled ? "已停用" : "未載入");
+        const state = w.taken_down ? "已被管理者下架" : (w.running ? "執行中" : (w.disabled ? "已停用" : "未載入"));
         title.textContent = `${w.world_id}（${state}）`;
         const info = document.createElement("div");
         info.className = "mw-world-info";
         const ref = String(w.ref || "").replace(/^refs\/(heads|tags)\//, "");
         info.textContent = `${w.url}　${ref} @ ${String(w.commit).slice(0, 8)}` +
-            (w.disabled_reason ? `　停用原因：${w.disabled_reason}` : "");
+            (w.disabled_reason ? `　停用原因：${w.disabled_reason}` : "") +
+            (w.taken_down ? `　下架原因：${w.takedown_reason || ""}` : "");
         box.append(title, info);
-        if (data.can_publish) {
+        if (data.can_publish && !w.taken_down) {
             const row = document.createElement("div");
             row.className = "mw-row";
             const input = document.createElement("input");
@@ -847,6 +869,98 @@ async function publishWorld(request) {
     fetchWorlds();
 }
 
+// ── 管理上傳世界（只有管理者拿得到清單）─────────────────
+const adminReasons = {};
+let adminBusy = false;
+
+function hideAdminWorlds() {
+    document.getElementById("admin-worlds").classList.remove("active");
+}
+
+async function loadAdminWorlds() {
+    let data;
+    try {
+        const res = await fetch("/api/worlds/uploaded", { credentials: "same-origin" });
+        if (!res.ok) { hideAdminWorlds(); return; }
+        data = await res.json();
+    } catch (_) { return; }
+    renderAdminWorlds(data);
+}
+
+function setAdminStatus(text, failed) {
+    const el = document.getElementById("aw-status");
+    el.textContent = text;
+    el.classList.toggle("failed", !!failed);
+}
+
+function renderAdminWorlds(data) {
+    document.getElementById("admin-worlds").classList.add("active");
+    document.getElementById("aw-usage").textContent =
+        `上傳世界 ${data.limits.used}/${data.limits.total}。下架會讓該世界的玩家回到大廳；程式與存檔保留，仍佔名額。`;
+    const list = document.getElementById("aw-list");
+    list.replaceChildren();
+    (data.worlds || []).forEach(w => {
+        const box = document.createElement("div");
+        box.className = "mw-world";
+        const title = document.createElement("strong");
+        const state = w.taken_down ? "已下架" : (w.running ? "執行中" : (w.disabled ? "已停用" : "未載入"));
+        title.textContent = `${w.world_id}（${state}）`;
+        const info = document.createElement("div");
+        info.className = "mw-world-info";
+        info.textContent = `作者帳號：${w.owner_name || "不明"}　${w.url} @ ${String(w.commit).slice(0, 8)}` +
+            (w.disabled_reason ? `　停用原因：${w.disabled_reason}` : "") +
+            (w.taken_down ? `　下架原因：${w.takedown_reason || ""}（${w.takedown_by || ""}）` : "");
+        const row = document.createElement("div");
+        row.className = "mw-row";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "tool-btn";
+        button.disabled = adminBusy;
+        if (w.taken_down) {
+            button.textContent = "恢復上架";
+            button.onclick = () => manageWorld("restore", { world_id: w.world_id });
+        } else {
+            const input = document.createElement("input");
+            input.value = adminReasons[w.world_id] ?? "";
+            input.oninput = () => { adminReasons[w.world_id] = input.value; };
+            input.maxLength = 200;
+            input.placeholder = "下架原因（作者看得到）";
+            input.setAttribute("aria-label", "下架原因");
+            row.appendChild(input);
+            button.textContent = "下架";
+            button.onclick = () => {
+                if (confirm(`確定下架「${w.world_id}」？世界內的玩家會回到大廳。`)) {
+                    manageWorld("takedown", { world_id: w.world_id, reason: input.value.trim() });
+                }
+            };
+        }
+        row.appendChild(button);
+        box.append(title, info, row);
+        list.appendChild(box);
+    });
+}
+
+async function manageWorld(action, body) {
+    adminBusy = true;
+    document.querySelectorAll("#aw-list button").forEach(b => { b.disabled = true; });
+    setAdminStatus("處理中…", false);
+    try {
+        const res = await fetch(`/api/worlds/${action}`, {
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+        });
+        const result = await res.json().catch(() => ({}));
+        if (res.ok) setAdminStatus(result.message || "完成", false);
+        else setAdminStatus(result.error || `操作失敗（${res.status}）`, true);
+    } catch (_) {
+        setAdminStatus("無法連線到伺服器", true);
+    }
+    adminBusy = false;
+    await loadAdminWorlds();
+    loadMyWorlds();
+    fetchWorlds();
+}
+
 function showLobby(worlds) {
     document.getElementById("lobby-overlay").classList.add("active");
     document.getElementById("btn-switch-world").style.display = "none";
@@ -860,6 +974,7 @@ function showLobby(worlds) {
         fetchWorlds();
     }
     loadMyWorlds();
+    loadAdminWorlds();
 }
 
 function hideLobby() {
