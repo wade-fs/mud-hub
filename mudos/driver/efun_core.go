@@ -119,7 +119,7 @@ func (d *Driver) registerCoreEfuns(obj *object.LPCObject) {
 			var target object.Object = &object.Nil{}
 			d.interactiveObjects.Range(func(key, value interface{}) bool {
 				conn, ok := value.(*PlayerConnection)
-				if ok && conn.IsActive() && conn.Object != nil {
+				if ok && conn.IsActive() && conn.Object != nil && !isLoginObject(conn.Object) {
 					res := d.CallFunction(conn.Object, "get_id", nil)
 					if s, isStr := res.(*object.String); isStr && s.Value == idStr.Value {
 						target = conn.Object
@@ -702,4 +702,10 @@ func (d *Driver) registerPrivilegeEfuns(obj *object.LPCObject) {
 			return &object.Array{Elements: []object.Object{}}
 		},
 	})
+}
+
+// isLoginObject 回報連線是否還停在登入流程。這時的物件不是玩家，在上面呼叫角色方法
+// 可能執行到同名的輸入處理函式（舊版 login.c 的 get_id），並以呼叫者作為目前玩家。
+func isLoginObject(obj *object.LPCObject) bool {
+	return strings.HasPrefix(obj.Filename, "/std/login.c")
 }
