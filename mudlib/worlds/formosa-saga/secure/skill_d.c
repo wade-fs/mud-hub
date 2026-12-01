@@ -78,3 +78,19 @@ int learn_skill(object me, string sid, int amount) {
 }
 
 mapping query_all_skills() { return skill_list; }
+
+// 共用的 practice 指令用：檢查並扣除修練的消耗，成功時加上熟練度並回傳 1。
+// 資源不足時自己顯示原因並回傳 0；技能是否存在與已習得由指令檢查。
+int practice_skill(object me, string sid) {
+    if (!skill_list[sid]) return 0;
+    if (me->query_hp() < 20 || me->query_mp() < 20) {
+        write(select_lang(([ "en": "You are too tired, rest for a while.\n", "zh-TW": "你太累了，先休息一下吧。\n", "zh-CN": "你太累了，先休息一下吧。\n" ])));
+        return 0;
+    }
+    me->take_damage(10);
+    me->use_mp(10);
+    // 練習效率：隨機 + 受屬性影響
+    me->improve_skill(sid, 2 + random(5) + me->query_stat("con") / 5);
+    return 1;
+}
+

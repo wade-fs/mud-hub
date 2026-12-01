@@ -44,6 +44,25 @@ int run_tests() {
         assert_equal(-1, run("map", ""), "沒有地圖系統的世界不登記 map");
     }
 
+    // practice：有技能系統且提供 practice_skill() 的世界才登記；未學會的技能不能練
+    object skill_d = file_size("/secure/skill_d.c") > 0 ? load_object("/secure/skill_d.c") : 0;
+    if (skill_d && function_exists("practice_skill", skill_d)) {
+        string *sids = keys(skill_d->query_all_skills());
+        assert_true(sizeof(sids) > 0, "技能系統有技能");
+        if (sizeof(sids) > 0) {
+            assert_equal(1, run("practice", "沒有這種技能" + sids[0]), "不存在的技能只回覆訊息");
+            assert_equal(0, player->query_skill(sids[0]), "還沒學會的技能等級為 0");
+            assert_equal(1, run("practice", sids[0]), "未學會的技能不能練，只回覆訊息");
+            assert_equal(0, player->query_skill(sids[0]), "未學會的技能練習後等級仍為 0");
+            player->improve_skill(sids[0], 1);
+            int before = player->query_skill(sids[0]);
+            assert_equal(1, run("practice", sids[0]), "已學會的技能可練習");
+            assert_true(player->query_skill(sids[0]) >= before, "練習後技能等級不會下降");
+        }
+    } else {
+        assert_equal(-1, run("practice", ""), "沒有 practice_skill() 的世界不登記 practice");
+    }
+
     destruct(player);
     return fail_count;
 }

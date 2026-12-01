@@ -707,3 +707,41 @@ mapping evaluate_tier1_completion_state(object me) {
         "msg": "Tier 1 結算四維分離：破境 (Lv.50) 僅代表肉身／心神容器突破凡胎，不等於自動習得滿級技藝 (Lv.100) 或取得社會執業資格，亦僅是報名 Tier 2 名山宗門大考的門檻而非直接成為宗門真傳。"
     ]);
 }
+
+// 共用的 practice 指令用：檢查並扣除修練的消耗，成功時依道途加上熟練度並回傳 1。
+// 資源不足時自己顯示原因並回傳 0；技能是否存在與已習得由指令檢查。
+int practice_skill(object me, string sid) {
+    mapping s_def = skill_list[sid];
+    if (!s_def) return 0;
+    string pool = s_def["cost_pool"];
+    int gain = 2 + random(5);
+
+    if (pool == "sen") {
+        if (me->query_sen() < 20 || me->query_sp() < 10) {
+            write(select_lang(([ "en": "Your spirit (sen) or stamina (sp) is too low, rest for a while.\n", "zh-TW": "你的神識(sen)或精力(sp)不足，先調息片刻吧。\n", "zh-CN": "你的神识(sen)或精力(sp)不足，先调息片刻吧。\n" ])));
+            return 0;
+        }
+        me->use_sen(10);
+        me->use_sp(5);
+        gain += (me->query_stat("int") + me->query_stat("spi")) / 8;
+    } else if (pool == "sp") {
+        if (me->query_sp() < 20 || me->query_kee() < 15) {
+            write(select_lang(([ "en": "Your stamina (sp) or vitality (kee) is too low, rest for a while.\n", "zh-TW": "你的精力(sp)或氣血(kee)不足，先歇息片刻吧。\n", "zh-CN": "你的精力(sp)或气血(kee)不足，先歇息片刻吧。\n" ])));
+            return 0;
+        }
+        me->use_sp(10);
+        me->use_kee(5);
+        gain += (me->query_stat("dex") + me->query_stat("per")) / 8;
+    } else {
+        if (me->query_kee() < 20 || me->query_sp() < 10) {
+            write(select_lang(([ "en": "Your vitality (kee) or stamina (sp) is too low, rest for a while.\n", "zh-TW": "你的氣血(kee)或精力(sp)不足，先調息一下吧。\n", "zh-CN": "你的气血(kee)或精力(sp)不足，先调息一下吧。\n" ])));
+            return 0;
+        }
+        me->use_kee(10);
+        me->use_sp(5);
+        gain += (me->query_stat("str") + me->query_stat("con")) / 8;
+    }
+
+    me->improve_skill(sid, gain);
+    return 1;
+}
