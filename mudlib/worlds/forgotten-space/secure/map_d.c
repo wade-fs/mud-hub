@@ -297,6 +297,26 @@ string draw_zhuoshui_map(object me) {
     return msg;
 }
 
+// 共用的 map 指令用：依名稱畫出指定區域地圖，不認得時回傳 0
+string draw_region_map(object me, string name) {
+    if (name == "world" || name == "全域" || name == "六縣") return draw_world_map(me);
+    if (name == "city" || name == "都城" || name == "府城") return draw_city_map(me);
+    if (name == "village" || name == "黑石鋪" || name == "新手村" || name == "村落") return draw_village_map(me);
+    if (name == "under" || name == "地下" || name == "鬼市" || name == "暗渠") return draw_under_map(me);
+    if (name == "panmu" || name == "盤木" || name == "盤木縣") return draw_panmu_map(me);
+    if (name == "zhongshi" || name == "重石" || name == "重石縣") return draw_zhongshi_map(me);
+    return 0;
+}
+
+// 共用的 map 指令 help 補充
+string query_region_help() {
+    return select_lang(([
+        "en": "  Regions: map city | village | under | panmu | zhongshi | world\n",
+        "zh-TW": "  區域：map city (都城全圖)、map village (黑石鋪全圖)、map under (地下暗渠)、map panmu、map zhongshi、map world (全域城鄉)\n",
+        "zh-CN": "  区域：map city (都城全图)、map village (黑石铺全图)、map under (地下暗渠)、map panmu、map zhongshi、map world (全域城乡)\n"
+    ]));
+}
+
 string draw_map(object me, int range) {
     if (!me) return "";
     

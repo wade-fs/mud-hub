@@ -32,6 +32,18 @@ int run_tests() {
         assert_equal(-1, run("time", ""), "沒有時間系統的世界不登記 time");
     }
 
+    // map：有地圖系統的世界必須登記；區域名稱與範圍數字都能執行
+    if (file_size("/secure/map_d.c") > 0) {
+        assert_equal(1, run("map", ""), "map 指令可執行");
+        assert_equal(1, run("map", "3"), "map 接受範圍數字");
+        assert_equal(1, run("map", "不存在的區域"), "map 不認得的名稱當作預設範圍");
+        object map_d = load_object("/secure/map_d.c");
+        if (function_exists("draw_region_map", map_d))
+            assert_true(!map_d->draw_region_map(player, "不存在的區域"), "不認得的區域名稱回傳 0");
+    } else {
+        assert_equal(-1, run("map", ""), "沒有地圖系統的世界不登記 map");
+    }
+
     destruct(player);
     return fail_count;
 }
