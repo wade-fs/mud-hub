@@ -37,6 +37,7 @@ mudlib/data/lm/
 mudlib/std/proxy/
 mudlib/data/test_save.o
 data/*/user/*.o
+data/*/.world.json
 data/*/log/
 data/*/city_d.o
 data/*/nature.o

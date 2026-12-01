@@ -106,6 +106,15 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 - `#include <x.h>` 先找 `/include/x.h`，再找相對路徑；`#include "x.h"` 順序相反。路徑順序優先於層順序：第一個候選路徑查完所有層，才換下一個。
 - Common 的唯讀是 Driver 寫入路徑的保證，沒有 OS 層保護。
 
+### 什麼放在 Common
+
+目標是遊戲系統集中在 `mudlib/common/`，世界盡量只放內容（場景、NPC、物品、任務、地圖）與設定。
+
+- **`common/cmds/` 的每個指令會出現在所有世界**（`get_dir` 合併兩層），包括由 `_template` 建立與玩家上傳的世界。不需要的世界在 manifest 的 `exclude_cmds` 列出。
+- 檔案可以搬進 Common 的條件：它繼承、引用、載入的每個檔案也都在 Common，而且沒有寫死世界內容的路徑。
+- 世界差異放在世界自己的 `include/*.h`、`data/` 與 manifest：Common 的程式 `#include` 時會先查 World 層。
+- 世界裡留著同名副本就會蓋過 Common，搬移時要刪掉各世界的副本。
+
 測試：`TestOverlayPrecedenceAcrossAllReadPaths`、`TestIncludeDoesNotConsultDataPath`、`driver/overlay_test.go`。
 
 ## 5. 生命週期

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 檢查 mudlib/worlds/ 下的世界：靜態工具、LPC 測試、世界自帶的 tests/check.sh。
 # 用法：scripts/test-worlds.sh [世界目錄名...]，未指定時檢查全部。需先 make mudhub。
-# LPC 測試一律使用空的資料目錄，與正式環境一致。
+# LPC 測試一律使用空的資料目錄，位置與正式環境一致：<資料根目錄>/<world_id>/。
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,9 +36,12 @@ step() {
     return 1
 }
 
+# lpc_tests <世界目錄>：資料目錄依該目錄 manifest 的 world_id 命名
 lpc_tests() {
+    local world_id
+    world_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["world_id"])' "$1/manifest.json") || return 1
     MUD_TEST_MODE=1 timeout "$TIMEOUT" ./bin/mudhub -platform-auth=false \
-        -common mudlib/common -mudlib "$1" -data "$tmp/data-$id" \
+        -common mudlib/common -mudlib "$1" -data "$tmp/data/$world_id" \
         -master master.c --hub none --port "$TEST_PORT" >"$tmp/lpc.log" 2>&1
     local rc=$?
     cat "$tmp/lpc.log"
