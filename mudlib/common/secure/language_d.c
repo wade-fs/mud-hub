@@ -469,7 +469,8 @@ string translate(string key, string lang) {
 mapping query_all_translations() { return translations; }
 
 // 廣播事件訊息給房間內的所有玩家 (自動按玩家語系翻譯)
-void broadcast_event(object room, string key, mapping params) {
+// skip 是不需要收到的物件，通常是已經看過自己訊息的發話者
+void broadcast_event(object room, string key, mapping params, object skip) {
     if (!room) return;
     
     object *inv = all_inventory(room);
@@ -487,7 +488,7 @@ void broadcast_event(object room, string key, mapping params) {
     ]);
     
     foreach (object ob in inv) {
-        if (!userp(ob) || !is_interactive(ob)) continue;
+        if (!userp(ob) || !is_interactive(ob) || ob == skip) continue;
         
         string lang = ob->query_lang();
         if (!lang) lang = "en";

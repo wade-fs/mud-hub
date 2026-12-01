@@ -4,7 +4,7 @@
 inherit "/std/object";
 
 int main(object me, string verb, string arg) {
-    if (verb == "say" || verb == "'") {
+    if (verb == "say" || verb == "'" || verb == "\"") {
         return do_say_cmd(me, arg);
     }
     
@@ -21,7 +21,11 @@ int main(object me, string verb, string arg) {
 }
 
 string *query_verbs() {
-    return ({ "say", "'", "emote", ":", "social" });
+    return ({ "say", "'", "\"", "emote", ":", "social" });
+}
+
+mapping query_localized_verbs() {
+    return ([ "say": ([ "zh-TW": "說", "zh-CN": "说" ]) ]);
 }
 
 string query_category() {
@@ -34,9 +38,15 @@ int do_say_cmd(object me, string arg) {
     // 玩家自己看到這行
     write(select_lang(([ "en": "You say: \"", "zh-TW": "你說：「", "zh-CN": "你说：“" ])) + arg + select_lang(([ "en": "\"\n", "zh-TW": "」\n", "zh-CN": "”\n" ])));
 
-    // 房間內其他人（包含玩家與 NPC）看到這行
-    // 使用 broadcast_event 以便為每個接收者本地化姓名
-    load_object("/secure/language_d.c")->broadcast_event(environment(me), "say_msg", ([ "$name": me, "$msg": arg ]));
+    // 房間內的其他玩家看到這行；使用 broadcast_event 以便為每個接收者本地化姓名。說話者自己除外
+    load_object("/secure/language_d.c")->broadcast_event(environment(me), "say_msg", ([ "$name": me, "$msg": arg ]), me);
+
+    // NPC 靠 catch_tell 聽話並依這個格式解析內容（見 std/npc.c）。玩家已在上面收過，這裡排除
+    object *players = ({});
+    foreach (object ob in all_inventory(environment(me))) {
+        if (userp(ob)) players += ({ ob });
+    }
+    tell_room(environment(me), to_string(me->query_name()) + " 說：「" + arg + "」\n", players);
 
     return 1;
 }
@@ -47,7 +57,7 @@ int do_emote(object me, string arg) {
     write(select_lang(([ "en": "You ", "zh-TW": "你 ", "zh-CN": "你 " ])) + arg + "\n");
     
     // 使用 broadcast_event 以便為每個接收者本地化姓名
-    load_object("/secure/language_d.c")->broadcast_event(environment(me), "emote_msg", ([ "$name": me, "$msg": arg ]));
+    load_object("/secure/language_d.c")->broadcast_event(environment(me), "emote_msg", ([ "$name": me, "$msg": arg ]), me);
     
     return 1;
 }
@@ -55,7 +65,7 @@ int do_emote(object me, string arg) {
 string help() {
     return select_lang(([
         "en": "【Social Commands】\n  say <msg>       Say something to everyone in the room\n  ' <msg>         Shortcut for say\n  emote <action>  Perform a descriptive action\n  : <action>      Shortcut for emote\n",
-        "zh-TW": "【社交指令】\n  say <訊息>      向房間內所有人說話\n  ' <訊息>        同 say 的縮寫\n  emote <動作>    做出描述性動作\n  : <動作>        同 emote 的縮寫\n",
-        "zh-CN": "【社交指令】\n  say <讯息>      向房间内所有人说话\n  ' <讯息>        同 say 的缩写\n  emote <动作>    做出描述性动作\n  : <动作>        同 emote 的缩写\n"
+        "zh-TW": "【社交指令】\n  說 <訊息>       向房間內所有人說話（同 say）\n  ' <訊息>        同 say 的縮寫\n  emote <動作>    做出描述性動作\n  : <動作>        同 emote 的縮寫\n",
+        "zh-CN": "【社交指令】\n  说 <讯息>       向房间内所有人说话（同 say）\n  ' <讯息>        同 say 的缩写\n  emote <动作>    做出描述性动作\n  : <动作>        同 emote 的缩写\n"
     ]));
 }

@@ -173,6 +173,21 @@ int run_tests() {
         assert_true(!cmap["learn"] && !cmap["perform"], "沒有技能與戰鬥系統就沒有 learn、perform");
         assert_equal("/cmds/cmd_talk.c", cmap["ask"], "NPC 不能 do_chat 時 ask 仍由 cmd_talk 提供");
         assert_equal("/cmds/cmd_social.c", cmap["say"], "say 使用多語系的 cmd_social");
+        foreach (string w in ({ "說", "说", "\"", "'" })) {
+            assert_equal("/cmds/cmd_social.c", cmap[w], "各語言的說話指令詞是同一個指令: " + w);
+        }
+        // 指令清單依玩家語言顯示指令詞
+        mapping words = ([]);
+        foreach (string lang in ({ "en", "zh-TW", "zh-CN" })) {
+            string all = " ";
+            foreach (string cat, mixed list in load_object("/secure/command_d")->query_categorized_commands(lang)) {
+                all += implode(list, " ") + " ";
+            }
+            words[lang] = all;
+        }
+        assert_true(strsrch(words["zh-TW"], " 說 ") != -1 && strsrch(words["zh-TW"], " say ") == -1 && strsrch(words["zh-TW"], " 说 ") == -1, "zh-TW 清單列「說」");
+        assert_true(strsrch(words["zh-CN"], " 说 ") != -1 && strsrch(words["zh-CN"], " say ") == -1, "zh-CN 清單列「说」");
+        assert_true(strsrch(words["en"], " say ") != -1 && strsrch(words["en"], " 說 ") == -1, "en 清單列 say");
         assert_equal("/cmds/cmd_nickname.c", cmap["nickname"], "nickname 可用");
 
         mapping qview = ui->build_quest_list(player);

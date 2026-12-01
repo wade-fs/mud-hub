@@ -13,7 +13,8 @@ import (
 
 // templateWorldHub 實際執行 new_world.py 與 validate_world.py 建立新世界（在暫存副本中），
 // 再以未經修改的 Gateway 載入。這是 Phase 2 完成標準的自動驗證。
-func templateWorldHub(t *testing.T) *Hub {
+// extra 是載入前要加進新世界的檔案（相對於世界目錄）
+func templateWorldHub(t *testing.T, extra ...map[string]string) *Hub {
 	t.Helper()
 	python, err := exec.LookPath("python3")
 	if err != nil {
@@ -34,6 +35,17 @@ func templateWorldHub(t *testing.T) *Hub {
 		}
 	}
 	worlds := filepath.Join(mudlib, "worlds")
+	for _, files := range extra {
+		for name, content := range files {
+			full := filepath.Join(worlds, "fresh", name)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 
 	reg, err := gateway.LoadWorlds(gateway.Config{
 		WorldsDir: worlds, CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(),

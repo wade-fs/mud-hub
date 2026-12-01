@@ -127,6 +127,8 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 
 - **`common/cmds/` 的每個指令會出現在所有世界**（`get_dir` 合併兩層），包括由 `_template` 建立與玩家上傳的世界。不需要的世界在 manifest 的 `exclude_cmds` 列出。
 - 指令需要某個系統或角色能力時，實作 `int query_available()`；回傳 0 時 `command_d` 不登記它，`help` 也不列出（例如沒有 `/secure/skill_d.c` 的世界沒有 `learn`）。同一個指令詞仍可由其他可用的指令提供。多個指令登記同一個指令詞時，`command_d` 依檔名順序掃描 `/cmds/` 再掃描 `/cmds/admin/`，**後掃到的生效**。
+- 指令詞可以有各語言的版本：指令實作 `mapping query_localized_verbs()`，回傳 `([ 原指令詞: ([ 語言: 詞 ]) ])`。任何語言的詞都能輸入，`main()` 收到的是原指令詞；指令清單與 `help` 只列玩家語言的詞。
+- 玩家說話時，同房間的 NPC 由 `catch_tell` 收到 `名字 說：「內容」`（`std/npc.c` 依這個格式解析關鍵字與任務口令）。NPC 的延遲回話（`call_out`）沒有目前玩家，因此 NPC 之間不會互相觸發。
 - 檔案可以搬進 Common 的條件：它繼承、引用、載入的每個檔案也都在 Common，而且沒有寫死世界內容的路徑。
 - 世界差異放在世界自己的 `include/*.h`、`data/` 與 manifest：Common 的程式 `#include` 時會先查 World 層。
 - 世界裡留著同名副本就會蓋過 Common，搬移時要刪掉各世界的副本。
