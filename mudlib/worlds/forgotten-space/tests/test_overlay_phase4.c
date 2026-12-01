@@ -32,6 +32,11 @@ void run_tests(object me) {
         assert_equal("/cmds/cmd_info.c", cmap["score"], "score 使用 common 的 cmd_info.c，內容由角色的狀態清單提供");
     assert_true(cmap["ask"] == "/cmds/cmd_ask.c" && cmap["learn"] == "/cmds/cmd_learn.c" && cmap["perform"] == "/cmds/cmd_perform.c",
                 "有對應系統時載入 ask、learn、perform");
+    assert_true(cmap["guild"] == "/cmds/cmd_guild.c" && cmap["mix"] == "/cmds/cmd_mix.c" && cmap["skills"] == "/cmds/cmd_skills.c",
+                "有對應系統時載入 guild、mix、skills");
+    string *wizard_paths = load_object("/cmds/admin/cmd_clone.c")->query_wizard_paths();
+    assert_true(member_array("/clone/", wizard_paths) != -1 && member_array("/rooms/", wizard_paths) == -1,
+                "巫師可 clone 的目錄取自世界的 config.h");
     assert_equal("/cmds/cmd_ask.c", cmap["ask"], "ask 應保留 forgotten-space 的 cmd_ask.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 forgotten-space 的 cmd_inventory.c");
 

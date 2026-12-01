@@ -4,6 +4,14 @@
 #include "/include/config.h"
 #include "/include/ansi.h"
 
+// 巫師不需另外授權就能複製物件的目錄。世界在 include/config.h 定義自己的清單；
+// 預設值對應 _template 的目錄配置
+#ifndef WIZARD_CLONE_PATHS
+#define WIZARD_CLONE_PATHS ({ "/rooms/", "/npcs/", "/items/", "/cmds/", "/log/", "/open/", "/tests/", "/u/" })
+#endif
+
+string *query_wizard_paths() { return WIZARD_CLONE_PATHS; }
+
 inherit "/std/object";
 
 int main(object me, string verb, string arg) {
@@ -35,8 +43,7 @@ int main(object me, string verb, string arg) {
         
         // 2. 檢查 Wizard 預設授權路徑
         if (!allowed && me->query_role() == "wizard") {
-            string *default_paths = ({ "/area/", "/npc/", "/item/", "/cmds/", "/log/", "/open/", "/tests/", "/u/" });
-            foreach (string p in default_paths) {
+            foreach (string p in query_wizard_paths()) {
                 if (strsrch(arg, p) == 0) {
                     allowed = 1;
                     break;

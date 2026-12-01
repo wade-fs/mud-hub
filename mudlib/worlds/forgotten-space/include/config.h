@@ -97,3 +97,6 @@
 
 // 遠端 clone 緩存路徑
 #define FS_CACHE_DIR     "/data/fs_cache"
+
+// 巫師不需另外授權就能 clone 的目錄（見 common/cmds/admin/cmd_clone.c）
+#define WIZARD_CLONE_PATHS ({ "/area/", "/npc/", "/item/", "/clone/", "/cmds/", "/log/", "/open/", "/tests/", "/u/" })

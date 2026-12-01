@@ -171,11 +171,15 @@ int run_tests() {
         // 缺少所需系統的指令不登記；同一個指令詞由其他可用的指令提供
         mapping cmap = load_object("/secure/command_d")->query_cmd_map();
         assert_true(!cmap["learn"] && !cmap["perform"], "沒有技能與戰鬥系統就沒有 learn、perform");
+        assert_true(!cmap["guild"] && !cmap["mix"] && !cmap["skills"], "沒有公會、製作與技能系統就沒有對應指令");
         assert_equal("/cmds/cmd_talk.c", cmap["ask"], "NPC 不能 do_chat 時 ask 仍由 cmd_talk 提供");
         assert_equal("/cmds/cmd_social.c", cmap["say"], "say 使用多語系的 cmd_social");
         foreach (string w in ({ "說", "说", "\"", "'" })) {
             assert_equal("/cmds/cmd_social.c", cmap[w], "各語言的說話指令詞是同一個指令: " + w);
         }
+        object cloner = load_object("/cmds/admin/cmd_clone.c");
+        assert_true(member_array("/npcs/", cloner->query_wizard_paths()) != -1, "沒有自訂清單的世界使用範本目錄配置");
+
         // 指令清單依玩家語言顯示指令詞
         mapping words = ([]);
         foreach (string lang in ({ "en", "zh-TW", "zh-CN" })) {

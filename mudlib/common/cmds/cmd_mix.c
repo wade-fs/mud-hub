@@ -85,3 +85,5 @@ string query_category() {
     return select_lang(([ "en": "Special", "zh-TW": "特殊", "zh-CN": "特殊" ]));
 }
 
+// 需要世界提供製作系統
+int query_available() { return file_size("/secure/crafting_d.c") > 0 ? 1 : 0; }

@@ -46,3 +46,6 @@ string *query_verbs() {
 string query_category() {
     return select_lang(([ "en": "Combat", "zh-TW": "戰鬥", "zh-CN": "战斗" ]));
 }
+
+// 需要世界提供技能系統
+int query_available() { return file_size("/secure/skill_d.c") > 0 ? 1 : 0; }

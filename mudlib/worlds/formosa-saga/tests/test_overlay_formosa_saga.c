@@ -34,6 +34,11 @@ void run_tests(object me) {
     assert_equal("/cmds/cmd_ask.c", cmap["ask"], "有能 do_chat 的 NPC 時使用 common 的 cmd_ask.c");
     assert_equal("/cmds/cmd_learn.c", cmap["learn"], "有技能系統時載入 learn");
     assert_equal("/cmds/cmd_perform.c", cmap["perform"], "有戰鬥系統時載入 perform");
+    assert_true(cmap["guild"] == "/cmds/cmd_guild.c" && cmap["mix"] == "/cmds/cmd_mix.c" && cmap["skills"] == "/cmds/cmd_skills.c",
+                "有對應系統時載入 guild、mix、skills");
+    string *wizard_paths = load_object("/cmds/admin/cmd_clone.c")->query_wizard_paths();
+    assert_true(member_array("/area/", wizard_paths) != -1 && member_array("/rooms/", wizard_paths) == -1 && member_array("/clone/", wizard_paths) == -1,
+                "巫師可 clone 的目錄取自世界的 config.h");
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 formosa-saga 的 cmd_inventory.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["drop"], "drop 應保留 formosa-saga 的 cmd_inventory.c");
 
