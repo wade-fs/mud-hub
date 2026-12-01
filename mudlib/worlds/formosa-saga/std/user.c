@@ -6,6 +6,7 @@
 
 inherit "/std/living.c";
 inherit "/std/combat.c";
+inherit "/std/retire.c";
 
 // ── 屬性宣告 ────────────────────────────────────────────
 string id, password, role;
@@ -392,6 +393,7 @@ void revive() {
 string query_save_file() { return "/data/user/" + id; }
 
 int save() {
+	if (query_retired()) return 0;
 	object *inv = all_inventory(this_object());
 	saved_inventory = ({ });
 	for (int i = 0; i < sizeof(inv); i++) {

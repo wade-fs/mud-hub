@@ -6,6 +6,7 @@
 
 inherit "/std/living.c";
 inherit "/std/combat.c";
+inherit "/std/retire.c";
 
 // ── 屬性宣告 ────────────────────────────────────────────
 string id;
@@ -124,7 +125,7 @@ int query_explored(string room_path) {
 
 // ── 存檔 / 讀檔 ─────────────────────────────────────────
 void do_save() {
-    if (!id || id == "") return;
+    if (!id || id == "" || query_retired()) return;
     save_object(query_save_file());
 }
 void save() { do_save(); }
