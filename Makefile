@@ -159,9 +159,10 @@ run-fs: log
 	@ ./bin/mudhub -platform-auth=false -mudlib mudlib/worlds/fantasy-space -master /adm/obj/master.c -legacy 2>&1 | tee log/run-fs.txt
 
 # 執行 Legacy FS 登入測試
-test-fs: log
+test-fs: mudhub log
 	@echo "🧪 Running Connection & Login Test on Legacy FS..."
-	@cd mudos && $(GO_EXE) run ./cmd/test-fs/main.go 2>&1 | tee ../log/test-fs.txt
+	@cd mudos && $(GO_EXE) run ./cmd/test-fs/main.go -port $(TEST_PORT) > ../log/test-fs.txt 2>&1; \
+	 rc=$$?; cat ../log/test-fs.txt; exit $$rc
 
 log:
 	@mkdir -p log

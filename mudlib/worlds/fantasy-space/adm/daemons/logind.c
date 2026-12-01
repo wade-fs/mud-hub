@@ -32,7 +32,7 @@ string *banned_name = ({
 
 // 名字不能含有下列字樣的某部份
 string *banned_id = ({
-  "fuck", "shit", "wizard", "god", "wiz","gy","corpse", "imm", "manager", "adm", "apr", "arch", "sex"
+  "wade", "fuck", "shit", "wizard", "god", "wiz","gy","corpse", "imm", "manager", "adm", "apr", "arch", "sex"
 });
 mapping gift = ([
   "str":"膂力",
@@ -649,8 +649,7 @@ void get_points (string points, object ob, object user, int tp, string attr, int
 
   if (i<0) i = 0;
   if ( sscanf (points, "%d", n) != 1 || n<10 || n>30 || n>tp ) {
-     write (sprintf ("請問您希望的%s是多少? 合法值是 10-30, 目前剩下 %3d。\n^M
-目前剩 %d 項需要設定, 選完此項之後至少必須剩下 %d 點 : ",
+     write (sprintf ("請問您希望的%s是多少? 合法值是 10-30, 目前剩下 %3d。\n目前剩 %d 項需要設定, 選完此項之後至少必須剩下 %d 點 : ",
      attrs[attr], tp, 7-i, 70-i*10));
     input_to ("get_points", 0, ob, user, tp, attr, i);
     return;
@@ -683,8 +682,7 @@ void get_points (string points, object ob, object user, int tp, string attr, int
     }
     else {
       attr = nattr[attr];
-    write (sprintf ("請問您希望的%s是多少? 合法值是 10-30, 目前剩下 %3d。\n^M
-目前剩 %d 項需要設定, 選完此項之後至少必須剩下 %d 點 : ",
+    write (sprintf ("請問您希望的%s是多少? 合法值是 10-30, 目前剩下 %3d。\n目前剩 %d 項需要設定, 選完此項之後至少必須剩下 %d 點 : ",
      attrs[attr], tp, 8-i, 70-i*10));
       input_to ("get_points", 0, ob, user, tp, attr, i+1);
     }
@@ -999,8 +997,7 @@ tell_object(user,"你的"+gift[gift_key[i]]+"過高﹐系統將它改為 35。\n
       tell_object (user, HIR + "啊..另一半沒上線, 放你孤單一個人在這兒.\n" + NOR);
   }
   check_log(user);
-  write ("-- 請按 Enter 鍵繼續 --\n");
-  input_to( "press_enter", 0, ob, user );
+  press_enter("", ob, user);
 }
 
 varargs void reconnect(object ob, object user, int silent)

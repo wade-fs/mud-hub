@@ -12,6 +12,8 @@ int main(object me, string arg)
 //  tmp = remove_color (arg);
 	if( strlen(arg) > 14 )
 	return notify_fail("你的名字真像老太婆的裹腳布﹐想一個短一點的、響亮一點的。\n");
+	if( !LOGIN_D->check_legal_name(arg) )
+	return 1;
 //更動扣玩家身上的錢來支付更名費用 by Neverend
 //if( me->query("bank/coin") < 100000000 )
 if( !me->pay_money(1000000) )
