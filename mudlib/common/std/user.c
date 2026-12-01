@@ -217,6 +217,37 @@ mixed process_input(string input) {
     return res;
 }
 
+// 別人 look 這個玩家：沒有自訂描述時，列出名字與身上的裝備
+string query_long() {
+    string base = ::query_long();
+    string who = query_name();
+    string text;
+    string *worn = ({});
+
+    if (base == "這是一個沒有描述的東西。" || !base || base == "") {
+        text = select_lang(([
+            "en":    who + " is here.\n",
+            "zh-TW": who + "站在這裡。\n",
+            "zh-CN": who + "站在这里。\n"
+        ]));
+    } else {
+        text = base;
+        if (text[<1..<1] != "\n") text += "\n";
+    }
+    foreach (string slot in ({ SLOT_WEAPON, SLOT_HEAD, SLOT_BODY, SLOT_HANDS, SLOT_FEET, SLOT_SHIELD })) {
+        object item = query_equip(slot);
+        if (item) worn += ({ item->query_name() });
+    }
+    if (sizeof(worn)) {
+        text += select_lang(([
+            "en":    "Equipped: " + implode(worn, ", ") + "\n",
+            "zh-TW": "身上裝備：" + implode(worn, "、") + "\n",
+            "zh-CN": "身上装备：" + implode(worn, "、") + "\n"
+        ]));
+    }
+    return text;
+}
+
 // ── look 委派 ───────────────────────────────────────────
 void do_look() {
     object room = environment(this_object());

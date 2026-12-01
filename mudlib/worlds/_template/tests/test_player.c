@@ -33,6 +33,11 @@ int run_tests() {
     third->do_restore();
     assert_equal(1, sizeof(all_inventory(third)), "重新登入後背包物品還原");
 
+    // 看別人：沒有自訂描述時顯示名字，穿著裝備時列出裝備名稱
+    string desc = fresh->query_long();
+    assert_true(strsrch(desc, fresh->query_name()) != -1, "look 玩家顯示名字");
+    assert_true(strsrch(desc, "沒有描述的東西") == -1, "look 玩家不再顯示預設的空描述");
+
     rm("/data/user/player_tester.o");
     foreach (object ob in all_inventory(third)) destruct(ob);
     destruct(third);

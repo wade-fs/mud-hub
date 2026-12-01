@@ -43,6 +43,7 @@ int run_tests() {
     assert_equal(base_atk + 3, player->query_attack(), "wield 後攻擊力增加");
     assert_equal(base_def + 2, player->query_defence(), "wear 後防禦力增加");
 
+    assert_true(strsrch(player->query_long(), sword->query_name()) != -1, "look 玩家列出身上的裝備");
     run("appraise", "sword");
     run("identify", "robe");
 
