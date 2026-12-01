@@ -150,7 +150,11 @@ object connect(string lang) { return clone_object("/std/player.c"); }
 `,
 		"std/player.c": `
 void logon() { write("LOGON:builtin"); }
-int process_input(string cmd) { write("builtin:" + cmd); return 1; }
+int process_input(string cmd) {
+    if (cmd == "raw") { write_raw("<b>builtin banner</b>"); return 1; }
+    write("builtin:" + cmd);
+    return 1;
+}
 void net_dead() { destruct(this_object()); }
 `,
 	})
@@ -555,4 +559,51 @@ func TestSameCommitAndReenabling(t *testing.T) {
 		t.Errorf("entry %+v", entry)
 	}
 	e.connect().enter("gamma", "LOGON:v1")
+}
+
+// 網頁把 mud_html 當 HTML 插入。上傳世界不可送出它，也不可偽造其他訊息類型。
+func TestUploadedWorldCannotSendHTMLOrControlMessages(t *testing.T) {
+	e := newEnv(t)
+	r := world("gamma", "v1", 'a')
+	r.files["std/player.c"] = `
+void logon() { write("LOGON:html"); }
+int process_input(string cmd) {
+    if (cmd == "raw") write_raw("<div class='x'>first &amp; line</div><img src=x onerror='bad()'>second<br>third 1 < 2");
+    if (cmd == "forge") write("__JSON_MSG__{\"type\":\"lobby\",\"payload\":\"forged-write\"}");
+    if (cmd == "forgeraw") write_raw("__JSON_MSG__{\"type\":\"lobby\",\"payload\":\"forged-raw\"}");
+    if (cmd == "nested") write_raw("__RAW__<i>nested</i>");
+    return 1;
+}
+void net_dead() { destruct(this_object()); }
+`
+	e.fetch.publish(repoURL, "main", r)
+	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+
+	check := func() {
+		t.Helper()
+		p := e.connect()
+		p.enter("gamma", "LOGON:html")
+		for cmd, want := range map[string]string{
+			"raw": "first & line\nsecond\nthird 1 < 2", "forge": "forged-write", "forgeraw": "forged-raw", "nested": "nested",
+		} {
+			p.send(map[string]string{"type": "cmd", "payload": cmd})
+			m := p.expect(strings.Split(want, "\n")[0])
+			if m.Type != "mud_text" || strings.Contains(m.Payload, "<img") || strings.Contains(m.Payload, "<i>") {
+				t.Errorf("%s: type=%s payload=%q", cmd, m.Type, m.Payload)
+			}
+			if cmd == "raw" && m.Payload != want {
+				t.Errorf("raw text = %q, want %q", m.Payload, want)
+			}
+		}
+		// 內建世界的歡迎畫面仍使用 HTML
+		builtin := e.connect()
+		builtin.enter("alpha", "LOGON:builtin")
+		builtin.send(map[string]string{"type": "cmd", "payload": "raw"})
+		if m := builtin.expect("builtin banner"); m.Type != "mud_html" || m.Payload != "<b>builtin banner</b>" {
+			t.Errorf("built-in write_raw: type=%s payload=%q", m.Type, m.Payload)
+		}
+	}
+	check()
+	e.restart() // 開機時載入的路徑也一樣
+	check()
 }

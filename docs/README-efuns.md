@@ -216,6 +216,11 @@
 - **說明**: 發送訊息給當前玩家。支援 {r} 等 ANSI 顏色標籤。
 - **範例**: `write("{r}你好！{n}\n");`
 
+### `write_raw()`
+- **語法**: `void write_raw(string msg)`
+- **說明**: 把訊息當 HTML 送到網頁（不解析顏色標籤與標記）。**玩家上傳的世界只會送出去除標籤後的文字。** 內建世界使用時，不可把玩家或遠端輸入放進內容。
+- **範例**: `write_raw("<b>歡迎</b>");`
+
 ### `printf()`
 - **語法**: `void printf(string fmt, mixed arg1, ...)`
 - **說明**: 格式化輸出訊息給當前玩家。
@@ -618,4 +623,5 @@
 - [users()](#users)
 - [values()](#keys--values)
 - [write()](#write)
+- [write_raw()](#write_raw)
 - [write_file()](#read_file--write_file)

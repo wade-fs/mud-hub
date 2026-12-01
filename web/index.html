@@ -784,6 +784,7 @@ async function loadMyWorlds() {
         if (!res.ok) { hideMyWorlds(); return; }
         data = await res.json();
     } catch (_) { return; }
+    if (currentWorldId) return; // 已進入世界，見 removeLobbyControls
     renderMyWorlds(data);
     if (data.job && data.job.state === "running") myWorldsTimer = setTimeout(loadMyWorlds, 2000);
 }
@@ -884,6 +885,7 @@ async function loadAdminWorlds() {
         if (!res.ok) { hideAdminWorlds(); return; }
         data = await res.json();
     } catch (_) { return; }
+    if (currentWorldId) return;
     renderAdminWorlds(data);
 }
 
@@ -977,7 +979,17 @@ function showLobby(worlds) {
     loadAdminWorlds();
 }
 
+// 世界主題的 CSS 能讓隱藏的大廳重新顯示並偽裝按鈕，因此在世界內不能只是隱藏：
+// 管理與更新按鈕要從網頁移除。回到大廳時 showLobby 會重新載入。
+function removeLobbyControls() {
+    for (const [section, list] of [["my-worlds", "mw-list"], ["admin-worlds", "aw-list"]]) {
+        document.getElementById(section).classList.remove("active");
+        document.getElementById(list).replaceChildren();
+    }
+}
+
 function hideLobby() {
+    removeLobbyControls();
     clearTimeout(myWorldsTimer);
     document.getElementById("lobby-overlay").classList.remove("active");
     document.getElementById("lobby-error").style.display = "none";
@@ -1188,6 +1200,27 @@ function flushScreenIfNeeded(area, content) {
     }
 }
 
+// 側欄資料來自世界內容與其他玩家，一律當文字。這個樣板會跳脫每個插入值；
+// 只有 trustedHTML() 包過的值照原樣插入，限本程式自己產生、且來源已跳脫的 HTML。
+class TrustedHTML {
+    constructor(text) { this.text = text; }
+}
+function trustedHTML(text) { return new TrustedHTML(text); }
+function escapeHtml(v) {
+    return String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+function safeHTML(strings, ...values) {
+    return strings.reduce((out, s, i) => {
+        const v = values[i - 1];
+        return out + (v instanceof TrustedHTML ? v.text : escapeHtml(v)) + s;
+    });
+}
+// parseOutput 的輸入必須先跳脫。只跳脫 & < >：&#39; 這類實體會被當成標題語法
+function colorText(v) {
+    return trustedHTML(parseOutput(String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")));
+}
+
+// 只有內建世界的 write_raw 會到這裡（上傳世界的由伺服器轉成一般文字）
 function appendRaw(html) {
     const area = document.getElementById("look-area");
     const content = document.getElementById("look-content");
@@ -1282,10 +1315,10 @@ function handleUIData(ui) {
         const labels = d.stat_labels || {};
         const statKeys = ["str", "con", "int", "spi", "dex", "per"];
         const statsHtml = statKeys.map(k =>
-            `<div class="stat-row"><span>${labels[k] || k.toUpperCase()}</span><span>${d[k] ?? 10}</span></div>`
+            safeHTML`<div class="stat-row"><span>${labels[k] || k.toUpperCase()}</span><span>${d[k] ?? 10}</span></div>`
         ).join("");
-        const moneyHtml = typeof d.money === "string" ? parseOutput(d.money) : (d.money ?? 0);
-        document.getElementById("vm-char-info").innerHTML = `
+        const money = typeof d.money === "string" ? colorText(d.money) : (d.money ?? 0);
+        document.getElementById("vm-char-info").innerHTML = safeHTML`
             <div class="stat-row"><b>${d.name || d.id || "角色"}</b><span>${d.realm || ("Lv." + (d.level || 1))}</span></div>
             <div class="stat-row"><span>${hpLabel}</span><span>${d.hp}/${d.max_hp}</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${hpPct}%;background:#e53935;"></div></div>
@@ -1294,8 +1327,8 @@ function handleUIData(ui) {
             <div class="stat-row"><span>${spLabel}</span><span>${d.sp ?? 0}/${d.max_sp ?? 0}</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${spPct}%;background:#43a047;"></div></div>
             <div class="stat-row"><span>攻/防</span><span>${d.atk ?? 0} / ${d.def ?? 0}</span></div>
-            <div class="stat-row"><span>財富</span><span style="color:#ffd54f">${moneyHtml}</span></div>
-            <div style="margin-top:6px;border-top:1px solid var(--border-color);padding-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;">${statsHtml}</div>
+            <div class="stat-row"><span>財富</span><span style="color:#ffd54f">${money}</span></div>
+            <div style="margin-top:6px;border-top:1px solid var(--border-color);padding-top:4px;display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;">${trustedHTML(statsHtml)}</div>
         `;
     } else if (ui.ui === "quest_list" && ui.data) {
         const list = ui.data.quests || [];
@@ -1305,8 +1338,8 @@ function handleUIData(ui) {
         list.forEach(q => {
             const box = document.createElement("div");
             box.style.marginBottom = "8px";
-            box.innerHTML = `<div class="stat-row"><span><b>${q.name}</b></span><span style="color:var(--accent)">${q.status}</span></div>` +
-                (q.stage_desc ? `<div style="font-size:12px;color:var(--text-muted);margin:2px 0;">${q.stage_desc}</div>` : "");
+            box.innerHTML = safeHTML`<div class="stat-row"><span><b>${q.name}</b></span><span style="color:var(--accent)">${q.status}</span></div>` +
+                (q.stage_desc ? safeHTML`<div style="font-size:12px;color:var(--text-muted);margin:2px 0;">${q.stage_desc}</div>` : "");
             (q.choices || []).forEach(c => {
                 const btn = document.createElement("button");
                 btn.className = "pill-btn";
@@ -1361,7 +1394,8 @@ function renderMiniMap(d) {
     const exits = new Set(d.exits || []);
     for (let y = 0; y < d.grid.length; y++) {
         for (let x = 0; x < d.grid[y].length; x++) {
-            const cell = d.grid[y][x];
+            // cell 會放進 class 屬性，只接受簡單的名稱
+            const cell = /^[A-Za-z0-9_-]+$/.test(d.grid[y][x]) ? String(d.grid[y][x]) : "void";
             let content = "", classes = "map-cell map-" + cell, onClick = "";
             if (cell === "player") { content = "👤"; classes += " map-center"; }
             const dx = x - 2, dy = y - 2;

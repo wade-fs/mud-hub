@@ -47,6 +47,8 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 
 世界目錄下的 `web/theme/` 為選用：`theme.css` 與 `manifest.json`（`css_vars`；`title` 會取代分頁與頁首標題，一般不需要設定）。可用變數：`--bg-primary`、`--bg-secondary`、`--bg-card`、`--accent`、`--accent-dim`、`--text-main`、`--text-muted`、`--border-color`，以及白天背景 `--sky-day`。
 
+側欄面板（角色、任務、場景、小地圖）把世界送出的值一律顯示為文字，HTML 不會生效；`money` 支援顏色標籤。小地圖的格子名稱只接受英數字、`_`、`-`。
+
 網頁只能取得主題目錄中這些副檔名的檔案：`.css`、`.json`、`.png`、`.jpg`、`.jpeg`、`.gif`、`.webp`、`.woff`、`.woff2`。其他類型（包括 HTML、SVG、JavaScript）回 404。主題檔案與平台同源，回應帶有 `nosniff` 與 `sandbox` 標頭。單一世界伺服器（`cmd/fsmud`）沒有這項限制。
 
 ### 隨世界發佈的靜態資料

@@ -71,6 +71,7 @@ make dist           # Linux / Windows 發行檔；內容取自 HEAD
 - 任何新的、會執行 LPC 的 Go 進入點都要經過 `Driver.Exec`（每個世界一把執行鎖）。
 - 腳本或世界內容決定的檔案路徑，要經由 `internal/confine` 存取，防止符號連結逃出根目錄。
 - 遠端（federation）傳來的文字一律當純文字處理。
+- 網頁顯示世界或玩家提供的值，用 `textContent` 或 `web/index.html` 的 `safeHTML` 樣板，不可直接組 `innerHTML`。上傳世界的 `write_raw` 只輸出文字（`DriverConfig.NoRawHTML`）。
 - 匯入的世界視為受信任程式碼，沒有 sandbox（`docs/repository.md`）。
 
 ## 文件

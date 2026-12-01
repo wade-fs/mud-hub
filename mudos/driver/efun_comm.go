@@ -76,7 +76,7 @@ func (d *Driver) registerCommEfuns(obj *object.LPCObject) {
 	})
 
 	// 語法: void write_raw(string msg)
-	// 說明: 發送原始 HTML 訊息給玩家 (不進行 ANSI 解析與 Markdown 處理)。
+	// 說明: 發送原始 HTML 訊息給玩家 (不進行 ANSI 解析與 Markdown 處理)。上傳世界只會送出去除標籤後的文字。
 	// 範例: write_raw("<div style='color:red'>Hello</div>");
 	obj.Vars.Set("write_raw", &object.Builtin{
 		Fn: func(args ...object.Object) object.Object {
@@ -95,9 +95,13 @@ func (d *Driver) registerCommEfuns(obj *object.LPCObject) {
 			}
 
 			if p != nil && p.IsActive() {
-				p.OutputRaw = true
-				p.Send(msg)
-				p.OutputRaw = false
+				if d.Config.NoRawHTML {
+					p.Send(htmlToText(msg)) // 一般文字輸出，網頁會跳脫
+				} else {
+					p.OutputRaw = true
+					p.Send(msg)
+					p.OutputRaw = false
+				}
 			} else {
 				fmt.Print(msg)
 			}

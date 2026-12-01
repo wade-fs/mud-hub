@@ -197,6 +197,7 @@ func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Dura
 		HeartBeatTick:   cfg.HeartBeatTick,
 		CleanUpInterval: cleanUp,
 		ReadOnlyCode:    spec.readOnly,
+		NoRawHTML:       spec.uploaded,
 		// 單一世界不得結束整個 Gateway 程序
 		OnShutdown: func(exitCode int) {
 			log.Printf("🛡️ [Gateway:%s] 已拒絕 shutdown(%d)：Gateway 模式下世界不可關閉伺服器程序", worldID, exitCode)

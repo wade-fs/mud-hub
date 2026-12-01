@@ -28,6 +28,9 @@ type DriverConfig struct {
 	MasterFile      string
 	// ReadOnlyCode 禁止寫入 /data 與 /log 以外的路徑（上傳世界不可改自己的程式）
 	ReadOnlyCode bool
+	// NoRawHTML 讓 write_raw 只輸出文字。網頁把 write_raw 的內容當 HTML 插入，
+	// 能在玩家瀏覽器執行程式，上傳世界不可使用
+	NoRawHTML bool
 	HeartBeatTick   time.Duration
 	CleanUpInterval time.Duration // 🚀 新增：垃圾回收間隔
 	EmbeddedFS      fs.FS
