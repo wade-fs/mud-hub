@@ -26,7 +26,7 @@ RUN apk add --no-cache libc6-compat ca-certificates
 
 # 從 Build Stage 複製編譯好的執行檔 bin/mudhub 與舊版世界 fs
 COPY --from=builder /app/bin/mudhub /app/bin/mudhub
-COPY --from=builder /app/fs /app/fs
+COPY --from=builder /app/mudlib/worlds/fantasy-space /app/fs
 
 # 舊版世界不支援平台帳號，自帶的網頁也沒有平台登入畫面，因此關閉平台認證
 # 建立啟動腳本：啟動 fs (port 4000)

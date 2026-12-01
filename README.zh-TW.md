@@ -49,7 +49,7 @@ MudHub 是一個基於 Go 語言實作的高效能 MUD (Multi-User Dungeon) 引�
 ./bin/mudhub -mudlib mudlib/worlds/formosa-saga -common mudlib/common -data data/formosa-saga
 
 # 選項 3：舊版 FS MUD (需要加上 -legacy 旗標以開啟相容模式)
-./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy
+./bin/mudhub -platform-auth=false -mudlib mudlib/worlds/fantasy-space -master /adm/obj/master.c -legacy
 ```
 
 **常用指令參數：**

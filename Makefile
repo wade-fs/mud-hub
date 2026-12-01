@@ -156,7 +156,7 @@ run-mud: log
 run-fs: log
 	@ [ ! -f bin/mudhub ] && make mudhub || true
 	@echo "🚀 Starting Legacy FS MudHub Server..."
-	@ ./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy 2>&1 | tee log/run-fs.txt
+	@ ./bin/mudhub -platform-auth=false -mudlib mudlib/worlds/fantasy-space -master /adm/obj/master.c -legacy 2>&1 | tee log/run-fs.txt
 
 # 執行 Legacy FS 登入測試
 test-fs: log

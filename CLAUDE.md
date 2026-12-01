@@ -16,7 +16,7 @@ Go 寫的 MUD 引擎，遊戲內容用類 LPC 腳本。一個 gateway 程序承�
 | `mudlib/tools/` | 世界工具（`new_world.py`、`validate_world.py`、稽核腳本） |
 | `web/index.html` | 前端，兩種伺服器共用 |
 | `testlib/` | 引擎核心 LPC 回歸測試 |
-| `fs/` | 舊版 mudlib，內容尚未併入 `mudlib/`，保留。新修改一律做在 `mudlib/` 下 |
+| `mudlib/worlds/fantasy-space/` | 狂想空間-新開放：舊版 `fs/` 搬入的第三個世界（world_id `fantasy-space`）。照舊版方式運作，manifest 的 `engine` 提供舊版直譯器選項，不疊上 `common` |
 
 讀取順序是世界層 → `common`。`/data`、`/log` 先查 `-data` 指定的資料目錄，讀不到才退回世界層與 `common`。詳見 `docs/world-spec.md`。
 

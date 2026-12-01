@@ -49,7 +49,7 @@ The unified entry point allows running any mudlib with appropriate flags.
 ./bin/mudhub -mudlib mudlib/worlds/formosa-saga -common mudlib/common -data data/formosa-saga
 
 # Option 3: The legacy FS MUD (requires -legacy for compatibility)
-./bin/mudhub -platform-auth=false -mudlib fs -master /adm/obj/master.c -legacy
+./bin/mudhub -platform-auth=false -mudlib mudlib/worlds/fantasy-space -master /adm/obj/master.c -legacy
 ```
 
 **Common Command Flags:**

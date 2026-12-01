@@ -50,7 +50,7 @@ func waitForPort(addr string, timeout time.Duration) error {
 
 func run() error {
 	port := flag.String("port", "28765", "HTTP/WebSocket server port")
-	mudlib := flag.String("mudlib", "fs", "mudlib directory relative to repo root")
+	mudlib := flag.String("mudlib", "mudlib/worlds/fantasy-space", "mudlib directory relative to repo root")
 	binPath := flag.String("bin", "bin/mudhub", "mudhub binary path relative to repo root")
 	flag.Parse()
 

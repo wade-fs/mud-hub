@@ -19,7 +19,7 @@
 | `features` | 選填 | 物件，值可為任意 JSON。Gateway 只解讀 `platform_auth: true`（支援平台帳號，見 `platform-accounts.md`）；網頁用部分鍵控制面板（見下方） |
 | `i18n_overrides` | 選填 | `語系 → 鍵 → 字串` |
 | `start_room` | 選填 | 由 `common/std/login.c` 使用（`validate_world.py` 要求必填） |
-| `engine` | 選填 | 舊版 mudlib（`fs/`）用的直譯器選項，**只有內建世界採用，上傳世界忽略**；全省略時與先前行為相同。欄位：`master`、`simul_efun`（世界內的絕對路徑，不可含 `..`）、`global_include`、`strip_modifiers`（移除 static、varargs、nomask）、`heartbeat_ms`（0 或 100–60000）、`cleanup_minutes`（0–1440）、`no_common`（不疊上 `mudlib/common`）。每個世界各自生效，不影響其他世界 |
+| `engine` | 選填 | 舊版 mudlib（`fantasy-space`）用的直譯器選項，**只有內建世界採用，上傳世界忽略**；全省略時與先前行為相同。欄位：`master`、`simul_efun`（世界內的絕對路徑，不可含 `..`）、`global_include`、`strip_modifiers`（移除 static、varargs、nomask）、`heartbeat_ms`（0 或 100–60000）、`cleanup_minutes`（0–1440）、`no_common`（不疊上 `mudlib/common`）。每個世界各自生效，不影響其他世界 |
 
 其他欄位（如 `exclude_cmds`、`custom_fields`）屬於 MudLib 或工具，Gateway 忽略但不拒絕。
 

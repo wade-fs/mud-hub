@@ -35,7 +35,7 @@
 
 ## 舊版目錄
 
-根目錄的舊版目錄不支援平台帳號；`fs/`、`testlib/` 自帶的網頁沒有平台登入畫面，且優先於根目錄 `web/`。以 `cmd/fsmud`（`bin/mudhub`，必須指定 `-mudlib`）執行它們時要加 `-platform-auth=false`。根目錄 `Dockerfile` 與 Makefile 的 `run-fs`、`test-driver` 已加上。
+根目錄的舊版目錄不支援平台帳號；`mudlib/worlds/fantasy-space/`、`testlib/` 自帶的網頁沒有平台登入畫面，且優先於根目錄 `web/`。以 `cmd/fsmud`（`bin/mudhub`，必須指定 `-mudlib`）執行它們時要加 `-platform-auth=false`。根目錄 `Dockerfile` 與 Makefile 的 `run-fs`、`test-driver` 已加上。
 
 ## 帳號與工作階段
 

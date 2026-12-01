@@ -45,7 +45,7 @@ type Source struct {
 	Commit     string `json:"commit,omitempty"`
 }
 
-// Engine 是舊版 mudlib 需要的直譯器選項（例如 fs/）。只有隨映像出貨的內建世界採用；
+// Engine 是舊版 mudlib 需要的直譯器選項（例如 fantasy-space）。只有隨映像出貨的內建世界採用；
 // 上傳世界的這個欄位會被忽略，因為它能改變心跳頻率與共用層，不該由上傳者決定。
 // 全部省略時行為與先前完全相同。
 type Engine struct {
