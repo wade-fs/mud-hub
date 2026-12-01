@@ -25,6 +25,8 @@ int rehash() {
             object cmd_ob = find_object(full_path);
             if (!cmd_ob) cmd_ob = load_object(full_path);
             if (!cmd_ob) continue;
+            // 指令需要的系統這個世界沒有時，指令自己回報不可用：不登記，help 也不會列出
+            if (function_exists("query_available", cmd_ob) && !cmd_ob->query_available()) continue;
 
             mixed verbs = cmd_ob->query_verbs();
             if (!verbs || !sizeof(verbs)) {

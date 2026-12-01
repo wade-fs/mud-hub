@@ -30,6 +30,8 @@ void run_tests(object me) {
     assert_true(objectp(cmdd), "共用 /secure/command_d.c 應成功載入");
     mapping cmap = cmdd->query_cmd_map();
         assert_equal("/cmds/cmd_info.c", cmap["score"], "score 使用 common 的 cmd_info.c，內容由角色的狀態清單提供");
+    assert_true(cmap["ask"] == "/cmds/cmd_ask.c" && cmap["learn"] == "/cmds/cmd_learn.c" && cmap["perform"] == "/cmds/cmd_perform.c",
+                "有對應系統時載入 ask、learn、perform");
     assert_equal("/cmds/cmd_ask.c", cmap["ask"], "ask 應保留 forgotten-space 的 cmd_ask.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 forgotten-space 的 cmd_inventory.c");
 

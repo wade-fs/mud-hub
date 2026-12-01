@@ -158,3 +158,12 @@ int do_perform(object me, string sid, string target_arg) {
 }
 
 mapping query_all_skills() { return skills; }
+
+// perform 指令的說明
+string query_perform_help() {
+    return select_lang(([
+        "en": "【Combat Command】\n  perform <skill> [target]    Perform powerful class-specific skills or spells.\n  (e.g.: perform bash, perform fireball, perform heal)\n",
+        "zh-TW": "【戰鬥指令】\n  perform <招式> [目標]    施展職業專屬的強大招式或法術。\n  (例如：perform bash, perform fireball, perform heal)\n",
+        "zh-CN": "【战斗指令】\n  perform <招式> [目标]    施展职业专属的强大招式或法术。\n  (例如：perform bash, perform fireball, perform heal)\n"
+    ]));
+}

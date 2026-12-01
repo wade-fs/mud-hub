@@ -168,6 +168,13 @@ int run_tests() {
         assert_equal(" level ", listed, "沒有生命、精力、財富與屬性的物件只列等級");
         destruct(bare);
 
+        // 缺少所需系統的指令不登記；同一個指令詞由其他可用的指令提供
+        mapping cmap = load_object("/secure/command_d")->query_cmd_map();
+        assert_true(!cmap["learn"] && !cmap["perform"], "沒有技能與戰鬥系統就沒有 learn、perform");
+        assert_equal("/cmds/cmd_talk.c", cmap["ask"], "NPC 不能 do_chat 時 ask 仍由 cmd_talk 提供");
+        assert_equal("/cmds/cmd_social.c", cmap["say"], "say 使用多語系的 cmd_social");
+        assert_equal("/cmds/cmd_nickname.c", cmap["nickname"], "nickname 可用");
+
         mapping qview = ui->build_quest_list(player);
         assert_equal(qview["type"], "quest_list", "quest_list DTO type 正確");
         assert_true(arrayp(qview["quests"]) && sizeof(qview["quests"]) >= 1, "quest_list DTO 包含已完成任務");

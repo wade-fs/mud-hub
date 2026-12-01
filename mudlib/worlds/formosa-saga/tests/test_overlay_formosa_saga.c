@@ -31,7 +31,9 @@ void run_tests(object me) {
     assert_true(objectp(cmdd), "共用 /secure/command_d.c 應成功載入");
     mapping cmap = cmdd->query_cmd_map();
         assert_equal("/cmds/cmd_info.c", cmap["score"], "score 使用 common 的 cmd_info.c，內容由角色的狀態清單提供");
-    assert_equal("/cmds/cmd_ask.c", cmap["ask"], "ask 應保留 formosa-saga 的 cmd_ask.c");
+    assert_equal("/cmds/cmd_ask.c", cmap["ask"], "有能 do_chat 的 NPC 時使用 common 的 cmd_ask.c");
+    assert_equal("/cmds/cmd_learn.c", cmap["learn"], "有技能系統時載入 learn");
+    assert_equal("/cmds/cmd_perform.c", cmap["perform"], "有戰鬥系統時載入 perform");
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 formosa-saga 的 cmd_inventory.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["drop"], "drop 應保留 formosa-saga 的 cmd_inventory.c");
 

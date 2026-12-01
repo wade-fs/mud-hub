@@ -24,11 +24,14 @@ int main(object me, string verb, string arg) {
     return load_object("/secure/combat_d.c")->do_perform(me, sid, target);
 }
 
+// 說明裡的招式分類與範例屬於世界的戰鬥系統，由它提供
 string help() {
+    object combat_d = load_object("/secure/combat_d.c");
+    if (combat_d && function_exists("query_perform_help", combat_d)) return combat_d->query_perform_help();
     return select_lang(([
-        "en": "【Combat Command】\n  perform <skill> [target]    Perform powerful class-specific skills or spells.\n  (e.g.: perform bash, perform fireball, perform heal)\n",
-        "zh-TW": "【戰鬥指令】\n  perform <招式> [目標]    施展職業專屬的強大招式或法術。\n  (例如：perform bash, perform fireball, perform heal)\n",
-        "zh-CN": "【战斗指令】\n  perform <招式> [目标]    施展职业专属的强大招式或法术。\n  (例如：perform bash, perform fireball, perform heal)\n"
+        "en": "【Combat Command】\n  perform <skill> [target]    Perform a special technique.\n",
+        "zh-TW": "【戰鬥指令】\n  perform <招式> [目標]    施展特殊招式。\n",
+        "zh-CN": "【战斗指令】\n  perform <招式> [目标]    施展特殊招式。\n"
     ]));
 }
 
@@ -39,3 +42,6 @@ string *query_verbs() {
 string query_category() {
     return select_lang(([ "en": "Combat", "zh-TW": "戰鬥", "zh-CN": "战斗" ]));
 }
+
+// 需要世界提供戰鬥系統
+int query_available() { return file_size("/secure/combat_d.c") > 0 ? 1 : 0; }

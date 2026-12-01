@@ -62,7 +62,7 @@ make dist           # Linux / Windows 發行檔；內容取自 HEAD
 
 - `mudlib/worlds/` 下不以 `_`、`.` 開頭的目錄都會打包上線。
 - 兩個世界相同、且只依賴 `common` 的程式放在 `mudlib/common`，不要在各世界各放一份。
-- 各世界照自己的規則運作，不求一致。共用指令只顯示世界提供的資料，沒有的就不顯示；世界實作角色方法（例如 `query_status_entries()`，見 `docs/world-spec.md`）提供名稱與內容，不覆寫共用指令。
+- 各世界照自己的規則運作，不求一致。共用指令只顯示世界提供的資料，沒有的就不顯示；世界實作角色方法（例如 `query_status_entries()`，見 `docs/world-spec.md`）提供名稱與內容，不覆寫共用指令。指令需要某些世界可能沒有的系統時，實作 `query_available()`。
 - 遊戲讀取的靜態檔放在 `mudlib/worlds/<id>/data/`，不要放頂層 `data/`（那裡是本機執行資料，映像與發行檔不打包）。
 - 側欄面板與世界主題的規則見 `docs/world-spec.md`：`features` 只有明確設為 `false` 才隱藏面板；主題放 `web/theme/`。
 - 房間覆寫 `look_room()` 時要呼叫 `::look_room()`，或自行推送場景資料，否則側欄不會更新。

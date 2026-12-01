@@ -4,9 +4,10 @@
 inherit "/std/object";
 
 #include "/include/ansi.h"
+#include "/include/globals.h"
 
 int main(object me, string verb, string arg) {
-    if (!arg) {
+    if (!arg || arg == "") {
         write(select_lang(([ "en": "Ask who? Usage: ask <target> about <topic>\n", "zh-TW": "詢問誰？用法：ask <目標> about <話題>\n", "zh-CN": "询问谁？用法：ask <目标> about <话题>\n" ])));
         return 1;
     }
@@ -43,8 +44,31 @@ int main(object me, string verb, string arg) {
     tell_object(me, select_lang(([ "en": "You ask ", "zh-TW": "你向 ", "zh-CN": "你向 " ])) + target_name + select_lang(([ "en": " about '", "zh-TW": " 詢問關於「", "zh-CN": " 询问关于「" ])) + topic + select_lang(([ "en": "'.\n", "zh-TW": "」的事。\n", "zh-CN": "」的事。\n" ])));
     tell_room(environment(me), me->query_name() + select_lang(([ "en": " asks ", "zh-TW": " 向 ", "zh-CN": " 向 " ])) + target_name + select_lang(([ "en": " about something.\n", "zh-TW": " 詢問了一些事。\n", "zh-CN": " 询问了一些事。\n" ])), ({ me }));
 
-    // 呼叫 NPC 的 do_chat，傳入詢問者 me 方便 NPC 直接 tell_object
-    if (!target->do_chat(me, topic)) {
+    // 任務系統是選用的：世界沒有時只由 NPC 回應
+    object quest_engine = load_object(QUEST_ENGINE_D);
+    string tid = target->query("id");
+    if (!tid || tid == "") tid = target_id;
+
+    // 1. 若玩家當前有遺失信物，優先觸發 NPC 補領機制
+    if (quest_engine && function_exists("check_and_handle_lost_item", quest_engine) &&
+        quest_engine->check_and_handle_lost_item(me, tid, topic)) {
+        return 1;
+    }
+
+    // 2. 呼叫 NPC 的 do_chat，傳入詢問者 me 方便 NPC 直接 tell_object
+    int chat_handled = target->do_chat(me, topic);
+
+    // 3. 嘗試由任務引擎推進對話步驟或接取任務
+    int quest_handled = 0;
+    if (quest_engine && function_exists("trigger_event", quest_engine) && quest_engine->trigger_event(me, "talk", ([
+        "npc": tid,
+        "topic": topic,
+        "npc_obj": target
+    ]))) {
+        quest_handled = 1;
+    }
+
+    if (!chat_handled && !quest_handled) {
         tell_object(me, target_name + select_lang(([ "en": " just looks at you and says nothing.\n", "zh-TW": " 只是看了看你，什麼也沒說。\n", "zh-CN": " 只是看了看你，什么也没说。\n" ])));
     }
 
@@ -65,4 +89,10 @@ string *query_verbs() {
 
 string query_category() {
     return select_lang(([ "en": "Social", "zh-TW": "社交", "zh-CN": "社交" ]));
+}
+
+// 需要能用 do_chat 回應話題的 NPC
+int query_available() {
+    object npc = load_object("/std/npc.c");
+    return npc && function_exists("do_chat", npc) ? 1 : 0;
 }

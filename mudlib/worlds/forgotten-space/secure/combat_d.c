@@ -484,3 +484,12 @@ int do_perform(object me, string sid, string target_arg) {
 }
 
 mapping query_all_skills() { return skills; }
+
+// perform 指令的說明
+string query_perform_help() {
+    return select_lang(([
+        "en": "【Combat Command】\n  perform <skill> [target]    Perform path-specific techniques of Force (li), Spirit (fa), or Matter (wu).\n  (e.g.: perform wu_fuhu, perform dao_jiefa, perform gong_qiaojin)\n",
+        "zh-TW": "【戰鬥指令】\n  perform <招式> [目標]    施展【力】【法】【物】三道專屬招式、符印或機巧。\n  (例如：perform wu_fuhu, perform dao_jiefa, perform gong_qiaojin)\n",
+        "zh-CN": "【战斗指令】\n  perform <招式> [目标]    施展【力】【法】【物】三道专属招式、符印或机巧。\n  (例如：perform wu_fuhu, perform dao_jiefa, perform gong_qiaojin)\n"
+    ]));
+}
