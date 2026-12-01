@@ -141,6 +141,7 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
   - `string query_value_text(int amount)`：`appraise` 的價值寫法。
   - `int equip(object item)`、`unequip_slot()`、`query_equip()`：`wear`、`wield`、`remove` 需要。沒有 `equip()` 時回覆沒有裝備系統。
   - `void refresh_equipment()`：`drop`、`give` 之後呼叫，卸下已不在身上的裝備。
+- `time` 指令由 `common` 提供，世界不覆寫。時間系統 `/secure/nature_d.c` 實作 `string query_time_report(object me)` 時整份顯示；沒有時只顯示它的 `query_weather_string()` 與 `query_game_time()`。沒有 `/secure/nature_d.c` 的世界沒有 `time`。
 - JSON 裝備範例見 `_template/items/`：`item_type` 為 `weapon` 或 `armour`，部位與數值寫在 `props`（`slot`、`attack`、`defence`、`slot_name`）。
 - `common/std/user.c` 不保存背包與裝備，重新登入後物品會消失；需要保存的世界要自行實作。
 - 玩家說話時，同房間的 NPC 由 `catch_tell` 收到 `名字 說：「內容」`（`std/npc.c` 依這個格式解析關鍵字與任務口令）。NPC 的延遲回話（`call_out`）沒有目前玩家，因此 NPC 之間不會互相觸發。

@@ -72,7 +72,8 @@ int main(object me, string verb, string arg) {
         "/tests/test_phase2_architecture.c",
         "/tests/test_vol3_4_simulation.c",
         "/tests/test_quest_choices_and_regions.c",
-        "/tests/test_overlay_phase4.c"
+        "/tests/test_overlay_phase4.c",
+        "/tests/test_shared_cmds.c"
     });
 
     int total = 0;
