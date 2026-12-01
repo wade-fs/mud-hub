@@ -477,11 +477,21 @@ func (u *Uploader) Fetch(ctx context.Context, req UploadRequest) (_ *Candidate, 
 	}, nil
 }
 
+// maxShownMark 是錯誤訊息中顯示儲存庫所寫標記的字數上限：內容由作者決定，且會顯示給其他人
+const maxShownMark = 100
+
+func shorten(s string, runes int) string {
+	if r := []rune(s); len(r) > runes {
+		return string(r[:runes]) + "…"
+	}
+	return s
+}
+
 // checkIdentity 確認儲存庫同意併入本站，而且這個版本是要更新的世界。
 // 同意標記每次抓取都檢查：儲存庫移除它之後，就不能再更新。
 func (u *Uploader) checkIdentity(m manifest.Manifest, repo string, req UploadRequest) error {
 	if !strings.EqualFold(m.Publish, u.Host) {
-		return &ConsentError{URL: repo, Want: strings.ToLower(u.Host), Found: m.Publish}
+		return &ConsentError{URL: repo, Want: strings.ToLower(u.Host), Found: shorten(m.Publish, maxShownMark)}
 	}
 	if req.Existing != nil {
 		if m.WorldID != req.Existing.WorldID {

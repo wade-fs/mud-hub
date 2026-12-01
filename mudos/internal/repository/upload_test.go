@@ -248,6 +248,12 @@ func TestUploadNeedsTheRepositorysConsent(t *testing.T) {
 		}
 		assertEmptyStaging(t, u)
 	}
+	// 標記內容由作者決定，訊息只顯示開頭
+	_, err := u.Fetch(context.Background(), request(publish("long", uploadManifest("x", strings.Repeat("長", 5000)))))
+	var long *ConsentError
+	if !errors.As(err, &long) || len([]rune(long.Found)) != maxShownMark+1 || len(err.Error()) > 1000 {
+		t.Errorf("long mark: %v", err)
+	}
 	for i, id := range []string{"platform", "worlds", "forgotten-space"} {
 		rejected(t, u, request(publish(fmt.Sprint("reserved", i), uploadManifest(id, consent))), "保留名稱或內建世界")
 	}

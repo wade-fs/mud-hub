@@ -441,6 +441,28 @@ func TestRemovingTheConsentMarkStopsTheWorld(t *testing.T) {
 	}
 }
 
+// 打錯字也會停用，因此訊息必須讓作者看出目前寫了什麼
+func TestAWrongMarkShowsItsValue(t *testing.T) {
+	e := newEnv(t)
+	e.fetch.publish(repoURL, world("gamma", "v1", 'a'))
+	e.mustPublish(alice, Request{URL: repoURL})
+	inside := e.connect()
+	inside.enter("gamma", "LOGON:v1")
+	typo := world("gamma", "v2", 'b')
+	typo.files["manifest.json"] = `{"manifest_version":1,"world_id":"gamma","version":"1.0.0","name":"gamma","publish":"#mud.example.com"}`
+	e.fetch.publish(repoURL, typo)
+	_, err := e.publish(bob, Request{WorldID: "gamma"})
+	if !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), `上架標記不符（目前是 "#mud.example.com"）`) ||
+		!strings.Contains(err.Error(), `"publish": "mud.example.com"`) || strings.Contains(err.Error(), "已移除") {
+		t.Fatalf("err = %v", err)
+	}
+	inside.expect("world_left")
+	inside.expect(mismatchedNotice)
+	if entry, _ := e.entry("gamma"); !entry.Disabled || entry.DisabledReason != `上架標記不符（目前是 "#mud.example.com"）` {
+		t.Errorf("entry %+v", entry)
+	}
+}
+
 func TestMissingMarkOnImportAndOnTakenDownWorlds(t *testing.T) {
 	e := newEnv(t)
 	plain := world("gamma", "v1", 'a')

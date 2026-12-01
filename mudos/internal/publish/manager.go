@@ -265,9 +265,20 @@ func (m *Manager) checkQuota(account Account, author string, entries []worldstor
 }
 
 const (
-	withdrawnReason = "作者已移除上架標記"
-	withdrawnNotice = "這個世界的作者已撤回上架"
+	withdrawnReason  = "作者已移除上架標記"
+	withdrawnNotice  = "這個世界的作者已撤回上架"
+	mismatchedNotice = "這個世界已暫停上架"
 )
+
+// consentProblem 區分「沒有標記」與「標記的值不符」（例如打錯字），回傳停用原因、
+// 給請求者的開頭與給玩家的訊息
+func consentProblem(found string) (reason, summary, notice string) {
+	if found == "" {
+		return withdrawnReason, "儲存庫已移除上架標記", withdrawnNotice
+	}
+	mismatch := fmt.Sprintf("上架標記不符（目前是 %q）", found)
+	return mismatch, "儲存庫的" + mismatch, mismatchedNotice
+}
 
 // withdraw 處理缺少同意標記的版本。已併入的世界表示儲存庫撤回了同意：停用它。
 // 程式與存檔保留，儲存庫加回標記後再更新即可恢復。回傳要告訴請求者的錯誤。
@@ -282,18 +293,19 @@ func (m *Manager) withdraw(noConsent *repository.ConsentError) error {
 		if e.URL != noConsent.URL || e.TakenDown {
 			continue
 		}
-		e.Disabled, e.DisabledReason = true, withdrawnReason
+		reason, summary, notice := consentProblem(noConsent.Found)
+		e.Disabled, e.DisabledReason = true, reason
 		running := m.describe(e).Running
 		if err := m.store.Put(e); err != nil {
 			return fmt.Errorf("無法寫入世界清單: %w", err)
 		}
-		log.Printf("↩️ 世界 %s 的儲存庫已移除上架標記，停用", e.WorldID)
+		log.Printf("↩️ 世界 %s：%s，停用", e.WorldID, summary)
 		if running {
-			if err := m.unloadWithNotice(e.WorldID, withdrawnNotice); err != nil {
+			if err := m.unloadWithNotice(e.WorldID, notice); err != nil {
 				log.Printf("⚠️ 停用世界 %s: %v", e.WorldID, err)
 			}
 		}
-		return rejected("儲存庫已移除上架標記，世界 %q 已停用。要恢復時加回 \"publish\": %q 再更新", e.WorldID, noConsent.Want)
+		return rejected("%s，世界 %q 已停用。要恢復時讓 manifest.json 有 \"publish\": %q 再更新", summary, e.WorldID, noConsent.Want)
 	}
 	return noConsent
 }
