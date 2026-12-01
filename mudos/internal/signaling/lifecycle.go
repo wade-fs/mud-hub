@@ -31,6 +31,58 @@ type unloading struct {
 	drained <-chan struct{} // 該世界 worker 處理完所有工作後關閉
 }
 
+type addRequest struct {
+	rt    gateway.WorldRuntime
+	reply chan error
+}
+
+// AddWorld 在伺服器執行中加入一個已啟動且接好各項服務的世界。成功後玩家即可進入。
+// 失敗時呼叫端仍須停止 rt。可由任何 goroutine 呼叫（需要 Run() 執行中）。
+func (h *Hub) AddWorld(ctx context.Context, rt gateway.WorldRuntime) error {
+	req := addRequest{rt: rt, reply: make(chan error, 1)}
+	select {
+	case h.adds <- req:
+	case <-ctx.Done():
+		return fmt.Errorf("hub did not accept add request: %w", ctx.Err())
+	}
+	// 請求已被接收，結果一定會回覆；中途放棄會讓呼叫端停止一個已註冊的世界
+	return <-req.reply
+}
+
+// handleAdd 僅限 Run() 的 goroutine 呼叫
+func (h *Hub) handleAdd(req addRequest) {
+	reg, ok := h.registry.(*gateway.Registry)
+	switch {
+	case h.closing:
+		req.reply <- errors.New("伺服器正在關閉")
+		return
+	case !ok || h.defaultWorld != nil:
+		req.reply <- errors.New("單一世界模式不能加入世界")
+		return
+	}
+	if _, exists := reg.Get(req.rt.WorldID()); exists {
+		req.reply <- fmt.Errorf("世界 %s 已經載入", req.rt.WorldID())
+		return
+	}
+	// 回呼必須在玩家能進入之前綁定
+	h.bindRuntimeCallbacks(req.rt)
+	if err := reg.Register(req.rt); err != nil {
+		req.reply <- err
+		return
+	}
+	h.refreshLobby()
+	req.reply <- nil
+}
+
+// refreshLobby 把最新的世界清單送給停在大廳的客戶端
+func (h *Hub) refreshLobby() {
+	for _, client := range h.clients {
+		if client.session == nil {
+			h.sendLobbyState(client)
+		}
+	}
+}
+
 // UnloadWorld 卸載單一世界，其他世界不受影響。可由任何 goroutine 呼叫（需要 Run() 執行中）。
 //
 // ctx 到期時（例如該世界的 LPC 卡在迴圈中）仍會停止其背景排程並回傳錯誤；
@@ -112,12 +164,21 @@ func (h *Hub) handleUnload(req unloadRequest) {
 				h.detachWorld(client, true)
 				if h.defaultWorld == nil {
 					h.sendLobbyState(client)
+					if !all {
+						h.sendToClient(client, Message{
+							Type: "world_error", From: "system", To: client.ID, WorldID: id,
+							Payload: "世界暫時關閉（可能正在更新），請稍後再進入",
+						})
+					}
 				}
 			}
 		}
 		worker := h.worker(id)
 		delete(h.workers, id)
 		targets = append(targets, unloading{rt: rt, drained: worker.quit()})
+	}
+	if !all && len(targets) > 0 && h.defaultWorld == nil {
+		h.refreshLobby()
 	}
 	req.reply <- targets
 }

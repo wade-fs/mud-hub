@@ -32,6 +32,7 @@ type Hub struct {
 	ended           chan sessionEnded
 	workers         map[string]*worldWorker // 僅限 Run() 的 goroutine 存取
 	unloads         chan unloadRequest
+	adds            chan addRequest
 	closing         bool // 關機中，不再接受玩家；僅限 Run() 的 goroutine 存取
 
 	auth        Authenticator // nil 表示未啟用平台認證
@@ -66,6 +67,7 @@ func NewHub(d *driver.Driver) *Hub {
 		chats:           make(chan gateway.FederationChat, 256),
 		ended:           make(chan sessionEnded, 256),
 		unloads:         make(chan unloadRequest),
+		adds:            make(chan addRequest),
 		checkOrigin:     OriginPolicy(nil),
 		tokenRequests:   make(chan chan []string),
 		kicks:           make(chan kickRequest),
@@ -93,6 +95,7 @@ func NewGatewayHub(reg *gateway.Registry) *Hub {
 		chats:           make(chan gateway.FederationChat, 256),
 		ended:           make(chan sessionEnded, 256),
 		unloads:         make(chan unloadRequest),
+		adds:            make(chan addRequest),
 		checkOrigin:     OriginPolicy(nil),
 		tokenRequests:   make(chan chan []string),
 		kicks:           make(chan kickRequest),
@@ -407,6 +410,9 @@ func (h *Hub) Run() {
 
 		case req := <-h.unloads:
 			h.handleUnload(req)
+
+		case req := <-h.adds:
+			h.handleAdd(req)
 
 		case chat := <-h.chats:
 			h.deliverChatToWorlds(chat)

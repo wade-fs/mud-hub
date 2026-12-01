@@ -109,7 +109,7 @@ func TestUploadedWorldsLoadBesideBuiltinsAndSurviveRestart(t *testing.T) {
 		server.Close()
 		reg.StopAll()
 	}
-	if _, found, _ := s.store.Starting(); found {
+	if _, _, found, _ := s.store.Starting(); found {
 		t.Error("start marker left behind")
 	}
 }
@@ -223,7 +223,7 @@ func TestUploadedWorldCannotTakeABuiltinID(t *testing.T) {
 func TestInterruptedStartDisablesThatWorld(t *testing.T) {
 	s := newUploadedSetup(t)
 	s.save(t, s.install(t, "crashy", nil), s.install(t, "fine", nil))
-	if err := s.store.SetStarting("crashy"); err != nil {
+	if err := s.store.SetStarting("crashy", testCommit); err != nil {
 		t.Fatal(err)
 	}
 	for round := 1; round <= 2; round++ {
@@ -236,8 +236,46 @@ func TestInterruptedStartDisablesThatWorld(t *testing.T) {
 	if e := s.entry(t, "crashy"); !e.Disabled || e.DisabledReason == "" {
 		t.Errorf("entry = %+v", e)
 	}
-	if _, found, _ := s.store.Starting(); found {
+	if _, _, found, _ := s.store.Starting(); found {
 		t.Error("marker not cleared")
+	}
+}
+
+func TestInterruptedStartOfANewVersionKeepsTheRegisteredOne(t *testing.T) {
+	s := newUploadedSetup(t)
+	s.save(t, s.install(t, "steady", nil))
+	if err := s.store.SetStarting("steady", strings.Repeat("f", 40)); err != nil {
+		t.Fatal(err)
+	}
+	if got := worldIDs(s.load(t)); got != "alpha,beta,steady" {
+		t.Fatalf("worlds = %s", got)
+	}
+	if e := s.entry(t, "steady"); e.Disabled {
+		t.Errorf("disabled: %+v", e)
+	}
+	if _, _, found, _ := s.store.Starting(); found {
+		t.Error("marker not cleared")
+	}
+}
+
+func TestInterruptedFirstPublishSetsItsDataAside(t *testing.T) {
+	s := newUploadedSetup(t)
+	writeFile(t, filepath.Join(s.cfg.DataDir, "newone", "system.o"), "partial")
+	writeFile(t, filepath.Join(s.cfg.DataDir, "ran", ".world.json"), "{}")
+	for _, id := range []string{"newone", "ran"} {
+		if err := s.store.SetStarting(id, testCommit); err != nil {
+			t.Fatal(err)
+		}
+		s.load(t).StopAll()
+	}
+	if _, err := os.Stat(filepath.Join(s.cfg.DataDir, "newone")); !os.IsNotExist(err) {
+		t.Error("data of the failed first publish still blocks the ID")
+	}
+	if _, err := os.Stat(filepath.Join(s.cfg.UploadedDir, ".failed", "newone", "system.o")); err != nil {
+		t.Errorf("not kept aside: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(s.cfg.DataDir, "ran", ".world.json")); err != nil {
+		t.Errorf("data of a world that has run must stay: %v", err)
 	}
 }
 
@@ -261,7 +299,7 @@ void create() {
 	if e := s.entry(t, "slow"); !e.Disabled {
 		t.Errorf("slow world not disabled: %+v", e)
 	}
-	if _, found, _ := s.store.Starting(); found {
+	if _, _, found, _ := s.store.Starting(); found {
 		t.Error("marker not cleared")
 	}
 }

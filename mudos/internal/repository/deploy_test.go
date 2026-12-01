@@ -98,7 +98,26 @@ func TestDeployCreatesADerivedWorld(t *testing.T) {
 	}
 }
 
-// Push 不等於覆蓋：任何已使用過的 ID 都拒絕，且既有內容不受影響
+// 預設沿用作者的 world_id；同一世界之後用 update，不會因再次 deploy 而多出一個
+func TestDeployKeepsTheAuthorsWorldID(t *testing.T) {
+	repo := newRepo(t, map[string]string{"manifest.json": upstreamManifest, "master.c": "// v1"})
+	d := testDeployer(t)
+	if err := deploy(t, d, repo, ""); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(d.worldDir("upstream"), "upstream")
+	if err != nil || m.WorldID != "upstream" || m.Source.WorldID != "upstream" {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if err := deploy(t, d, repo, ""); err == nil || !strings.Contains(err.Error(), "已被使用") {
+		t.Errorf("second deploy: %v", err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(d.WorldsDir, stagingDir)); len(left) != 0 {
+		t.Errorf("staging left: %v", left)
+	}
+}
+
+// deploy 不覆蓋：任何已使用過的 ID 都拒絕，且既有內容不受影響
 func TestDeployNeverOverwrites(t *testing.T) {
 	repo := newRepo(t, map[string]string{"manifest.json": upstreamManifest, "master.c": "// new"})
 	d := testDeployer(t)
@@ -125,7 +144,7 @@ func TestDeployNeverOverwrites(t *testing.T) {
 	}
 	before := snapshotDir(t, d.WorldsDir)
 
-	for _, id := range []string{"taken", "inner-id", "emptydir", "olddata", "once-dir", "was-bound", "upstream", "platform", "../x", "_hidden", "UPPER", ""} {
+	for _, id := range []string{"taken", "inner-id", "emptydir", "olddata", "once-dir", "was-bound", "platform", "worlds", "../x", "_hidden", "UPPER"} {
 		if err := deploy(t, d, repo, id); err == nil {
 			t.Errorf("%q accepted", id)
 		}

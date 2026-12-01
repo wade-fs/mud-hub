@@ -45,10 +45,11 @@ type Config struct {
 }
 
 type Service struct {
-	platform *platform.Service
-	origin   func(*http.Request) bool
-	trigger  chan struct{}
-	cancel   context.CancelFunc
+	accountsPath string
+	platform     *platform.Service
+	origin       func(*http.Request) bool
+	trigger      chan struct{}
+	cancel       context.CancelFunc
 }
 
 // 工作階段失效（過期、管理工具停用）的檢查間隔；登出等操作會立即觸發
@@ -63,6 +64,48 @@ func splitList(s string) []string {
 	}
 	return out
 }
+
+// WireWorld 讓世界能使用平台角色綁定。須在玩家能進入該世界之前呼叫；未啟用平台認證時不做事。
+func (s *Service) WireWorld(rt gateway.WorldRuntime) {
+	if s.platform == nil {
+		return
+	}
+	manifest := rt.Manifest()
+	if enabled, _ := manifest.Features["platform_auth"].(bool); !enabled {
+		log.Printf("ℹ️ 世界 %s 未宣告 features.platform_auth：平台登入後仍使用該世界自己的登入", manifest.WorldID)
+		return
+	}
+	store := s.platform.Store()
+	drv, worldID := rt.Driver(), manifest.WorldID
+	bound := drv.ExecSoon(startupLockWait, func() {
+		drv.Platform = &driver.PlatformCharacters{
+			Character: func(account string) (string, error) { return store.Character(account, worldID) },
+			Bind:      func(account, character string) error { return store.BindCharacter(account, worldID, character) },
+		}
+	})
+	if !bound {
+		log.Printf("⚠️ 世界 %s 忙碌中，平台角色功能待它空出後啟用；伺服器照常啟動", worldID)
+	}
+}
+
+// Authenticate 由請求的工作階段取得平台帳號；未啟用平台認證時一律失敗
+func (s *Service) Authenticate(r *http.Request) (platform.Identity, bool) {
+	if s.platform == nil {
+		return platform.Identity{}, false
+	}
+	cookie, err := r.Cookie(signaling.SessionCookie)
+	if err != nil {
+		return platform.Identity{}, false
+	}
+	id, err := s.platform.Session(cookie.Value)
+	return id, err == nil
+}
+
+// CheckOrigin 是寫入類請求的來源檢查
+func (s *Service) CheckOrigin(r *http.Request) bool { return s.origin(r) }
+
+// AccountsPath 是帳號檔位置；未啟用平台認證時為空字串
+func (s *Service) AccountsPath() string { return s.accountsPath }
 
 // startupLockWait 是啟動時等待單一世界執行鎖的上限
 const startupLockWait = 5 * time.Second
@@ -94,6 +137,7 @@ func Start(cfg Config) (*Service, error) {
 	if err := federation.CheckKeyLocation(path, roots); err != nil {
 		return nil, fmt.Errorf("platform account file: %w", err)
 	}
+	s.accountsPath = path
 	store, err := platform.OpenStore(path)
 	if err != nil {
 		return nil, err
@@ -116,21 +160,7 @@ func Start(cfg Config) (*Service, error) {
 	}
 
 	for _, rt := range cfg.Worlds {
-		manifest := rt.Manifest()
-		if enabled, _ := manifest.Features["platform_auth"].(bool); !enabled {
-			log.Printf("ℹ️ 世界 %s 未宣告 features.platform_auth：平台登入後仍使用該世界自己的登入", manifest.WorldID)
-			continue
-		}
-		drv, worldID := rt.Driver(), manifest.WorldID
-		bound := drv.ExecSoon(startupLockWait, func() {
-			drv.Platform = &driver.PlatformCharacters{
-				Character: func(account string) (string, error) { return store.Character(account, worldID) },
-				Bind:      func(account, character string) error { return store.BindCharacter(account, worldID, character) },
-			}
-		})
-		if !bound {
-			log.Printf("⚠️ 世界 %s 忙碌中，平台角色功能待它空出後啟用；伺服器照常啟動", worldID)
-		}
+		s.WireWorld(rt)
 	}
 
 	cfg.Hub.RequireAuth(func(token string) (signaling.Account, bool) {

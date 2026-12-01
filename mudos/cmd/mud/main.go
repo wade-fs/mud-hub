@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"mudos/internal/fedlink"
 	"mudos/internal/gateway"
 	"mudos/internal/platformlink"
+	"mudos/internal/publish"
 	"mudos/internal/signaling"
 )
 
@@ -39,11 +41,26 @@ func run() error {
 	staticDir := flag.String("static", "web", "unified static web directory (defaults to web, fallback web/static)")
 	uploadedDir := flag.String("uploaded-worlds", "", "directory of uploaded worlds, e.g. <data>/worlds; empty (default) loads none")
 	disabled := flag.String("disable-worlds", "", "comma separated world IDs that must not be loaded")
+	worldUploads := flag.String("world-uploads", "off", "who may publish worlds: off, admins or all")
+	publicHost := flag.String("public-host", "", "public host name of this server; required for -world-uploads (manifest publisher is <account>@<host>)")
 	flag.Parse()
+
+	uploadMode, err := publish.ParseMode(*worldUploads)
+	if err != nil {
+		return err
+	}
+	if err := publish.CheckSettings(uploadMode, *publicHost, *uploadedDir, authOptions.Enabled); err != nil {
+		return err
+	}
+	if uploadMode != publish.ModeOff {
+		if _, err := exec.LookPath("git"); err != nil {
+			return fmt.Errorf("-world-uploads 需要 git: %w", err)
+		}
+	}
 
 	log.Printf("🌐 正在啟動 MudHub Multi-World Gateway (worlds=%s, common=%s, data=%s)...", *worldsDir, *commonDir, *dataDir)
 
-	reg, err := gateway.LoadWorlds(gateway.Config{
+	gatewayConfig := gateway.Config{
 		WorldsDir:       *worldsDir,
 		CommonDir:       *commonDir,
 		DataDir:         *dataDir,
@@ -52,7 +69,8 @@ func run() error {
 		CleanUpInterval: 5 * time.Minute,
 		UploadedDir:     *uploadedDir,
 		DisabledWorlds:  strings.FieldsFunc(*disabled, func(r rune) bool { return r == ',' || r == ' ' }),
-	})
+	}
+	reg, err := gateway.LoadWorlds(gatewayConfig)
 	if err != nil {
 		return fmt.Errorf("無法啟動世界註冊表: %w", err)
 	}
@@ -97,6 +115,14 @@ func run() error {
 	}
 	defer auth.Stop()
 	auth.Register(mux)
+	if uploadMode != publish.ModeOff {
+		api, err := publishAPI(gatewayConfig, reg, hub, uploadMode, *publicHost, auth, fed)
+		if err != nil {
+			return fmt.Errorf("無法啟動世界發佈: %w", err)
+		}
+		api.Register(mux)
+		log.Printf("📦 世界發佈已啟用（%s，公開主機名稱 %s）。上傳的世界沒有沙盒", uploadMode, *publicHost)
+	}
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
 		signaling.HandleWS(hub, w, r)
 	})

@@ -146,14 +146,27 @@ func loadBuiltin(reg *Registry, cfg Config, worldDir, dirName, masterFile string
 
 // loadWorld 啟動單一世界並註冊
 func loadWorld(reg *Registry, cfg Config, spec worldSpec, masterFile string, cleanUp time.Duration) error {
+	// 必須在啟動前檢查，否則重複的世界會先寫入既有世界的 data 目錄
+	if _, exists := reg.Get(spec.manifest.WorldID); exists {
+		return fmt.Errorf("duplicate world_id: %s", spec.manifest.WorldID)
+	}
+	rt, err := startWorld(cfg, spec, masterFile, cleanUp)
+	if err != nil {
+		return err
+	}
+	if err := reg.Register(rt); err != nil {
+		rt.Stop()
+		return err
+	}
+	return nil
+}
+
+// startWorld 啟動單一世界，不註冊
+func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Duration) (WorldRuntime, error) {
 	mf := spec.manifest
 	worldID := mf.WorldID
 	for _, warning := range mf.Warnings {
 		log.Printf("⚠️ 世界 [%s]: %s", worldID, warning)
-	}
-	// 必須在啟動前檢查，否則重複的世界會先寫入既有世界的 data 目錄
-	if _, exists := reg.Get(worldID); exists {
-		return fmt.Errorf("duplicate world_id: %s", worldID)
 	}
 
 	var dataPath, logPath string
@@ -167,7 +180,7 @@ func loadWorld(reg *Registry, cfg Config, spec worldSpec, masterFile string, cle
 	// 必須在 driver.New 之前檢查：它會建立資料目錄
 	if dataPath != "" {
 		if err := manifest.CheckIdentity(mf, spec.dirName, dataPath, cfg.DataDir); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
@@ -187,21 +200,17 @@ func loadWorld(reg *Registry, cfg Config, spec worldSpec, masterFile string, cle
 		},
 	}, worldID, spec.timeout)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	if dataPath != "" {
 		if err := manifest.SaveIdentity(mf, spec.dirName, dataPath); err != nil {
 			drv.Stop()
-			return fmt.Errorf("save world identity %s: %w", worldID, err)
+			return nil, fmt.Errorf("save world identity %s: %w", worldID, err)
 		}
 	}
 
-	if err := reg.Register(NewDriverRuntime(mf, drv, spec.dir)); err != nil {
-		drv.Stop()
-		return err
-	}
-	return nil
+	return NewDriverRuntime(mf, drv, spec.dir), nil
 }
 
 // startDriver 建立並啟動 Driver。timeout 大於 0 時逾時即放棄，之後若啟動完成則立刻停止。
@@ -243,7 +252,7 @@ func startDriver(config driver.DriverConfig, worldID string, timeout time.Durati
 				res.drv.Stop()
 			}
 		}()
-		return nil, fmt.Errorf("%w: 世界 %s 超過 %s", errStartTimeout, worldID, timeout)
+		return nil, fmt.Errorf("%w: 世界 %s 超過 %s", ErrStartTimeout, worldID, timeout)
 	}
 }
 
@@ -283,7 +292,7 @@ func LoadWorlds(cfg Config) (*Registry, error) {
 	}
 
 	if cfg.UploadedDir != "" {
-		loadUploaded(reg, cfg, masterFile, cleanUp)
+		loadUploaded(reg, cfg)
 	}
 
 	if len(reg.order) == 0 {

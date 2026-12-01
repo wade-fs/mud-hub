@@ -267,6 +267,10 @@ func (s *Service) peers() []driver.FederationPeer {
 	return out
 }
 
+// WireWorld 讓伺服器執行中加入的世界能使用聊天。須在玩家能進入該世界之前呼叫。
+// 向其他伺服器公告的世界清單與線上人數仍是啟動時的內容。
+func (s *Service) WireWorld(hub *signaling.Hub, rt gateway.WorldRuntime) { s.wire(hub, rt) }
+
 // Register 在提供 Hub 時掛上 /federation 端點
 func (s *Service) Register(mux *http.ServeMux) {
 	if s.relay != nil {

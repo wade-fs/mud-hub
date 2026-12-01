@@ -22,7 +22,7 @@ import (
 const usage = `用法: worldctl <指令> [選項]
 指令:
   check  <目錄>                         檢查世界目錄是否符合匯入規則
-  deploy -id <新ID> -ref <ref> <儲存庫>  從儲存庫建立新的衍生世界
+  deploy [-id <ID>] -ref <ref> <儲存庫>  從儲存庫部署世界（預設沿用來源的 world_id）
   status <ID>                           顯示來源、commit 與部署後的本機修改
   update -ref <ref> <ID>                更新到同一來源的另一版本（請先停止伺服器）
 選項:
@@ -106,7 +106,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		}
 		return nil
 	case "deploy":
-		if err := need(len(o.args) == 1 && o.id != "" && o.request.Ref != ""); err != nil {
+		if err := need(len(o.args) == 1 && o.request.Ref != ""); err != nil {
 			return err
 		}
 		o.request.Repository = o.args[0]

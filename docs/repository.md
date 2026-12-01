@@ -23,7 +23,7 @@
 cd mudos && go build -o ../bin/worldctl ./cmd/worldctl && cd ..
 
 bin/worldctl check <目錄>
-bin/worldctl deploy -id <新ID> -ref <分支|標籤|commit> [-subdir <路徑>] <儲存庫>
+bin/worldctl deploy [-id <ID>] -ref <分支|標籤|commit> [-subdir <路徑>] <儲存庫>
 bin/worldctl status <ID>
 bin/worldctl update -ref <ref> <ID>
 ```
@@ -32,9 +32,9 @@ bin/worldctl update -ref <ref> <ID>
 
 **部署或更新後需重新啟動伺服器。更新前請先停止伺服器**：工具不會偵測伺服器是否在執行，執行中替換目錄會讓之後載入的檔案來自新版本。
 
-## Push 不等於覆蓋
+## deploy 與 update
 
-從儲存庫部署永遠建立**新的**世界。下列任一情況會拒絕該 ID：世界目錄或某個世界的 `world_id` 已使用、`<data>/<ID>` 存在、有部署紀錄、有平台帳號在此 ID 綁定過角色。ID 也不能與來源的 `world_id` 相同，`platform` 為保留字。因此新世界不會繼承舊的存檔或角色。
+`deploy` 用來部署**尚未存在**的世界，預設沿用來源的 `world_id`（`-id` 可指定其他 ID）。已部署的世界用 `update`。下列任一情況 `deploy` 會拒絕該 ID：世界目錄或某個世界的 `world_id` 已使用、`<data>/<ID>` 存在、有部署紀錄、有平台帳號在此 ID 綁定過角色。`platform`、`worlds` 為保留名稱。因此新部署的世界不會繼承舊的存檔或角色。玩家在伺服器執行中上傳世界是另一條路徑，見 `world-publishing.md`。
 
 部署出的世界：
 

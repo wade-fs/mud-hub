@@ -34,7 +34,10 @@ type Entry struct {
 	URL     string `json:"url"`
 	Ref     string `json:"ref"`
 	// Commit 是目前使用的版本，同時是版本目錄的名稱
-	Commit         string `json:"commit"`
+	Commit string `json:"commit"`
+	// Previous 是上一個版本，保留其目錄供退回
+	Previous string `json:"previous,omitempty"`
+	// Disabled 由伺服器在世界無法啟動時設定；成功發佈後清除
 	Disabled       bool   `json:"disabled,omitempty"`
 	DisabledReason string `json:"disabled_reason,omitempty"`
 }
@@ -46,6 +49,38 @@ type registry struct {
 
 // Store 是一個上傳世界目錄
 type Store struct{ root string }
+
+// Root 是上傳世界目錄
+func (s *Store) Root() string { return s.root }
+
+// Find 回傳 worldID 的登記資料
+func (s *Store) Find(worldID string) (Entry, bool, error) {
+	entries, err := s.Entries()
+	if err != nil {
+		return Entry{}, false, err
+	}
+	for _, e := range entries {
+		if e.WorldID == worldID {
+			return e, true, nil
+		}
+	}
+	return Entry{}, false, nil
+}
+
+// Put 新增或取代同一 world_id 的登記資料
+func (s *Store) Put(e Entry) error {
+	entries, err := s.Entries()
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		if entries[i].WorldID == e.WorldID {
+			entries[i] = e
+			return s.Save(entries)
+		}
+	}
+	return s.Save(append(entries, e))
+}
 
 // New 回傳 root 的 Store；root 可以還不存在
 func New(root string) *Store { return &Store{root: root} }
@@ -148,22 +183,23 @@ func (s *Store) Dir(e Entry) (string, error) {
 	return dir, nil
 }
 
-// SetStarting 記錄即將啟動的世界。啟動期間程序若中斷（例如記憶體耗盡），
+// SetStarting 記錄即將啟動的世界版本。啟動期間程序若中斷（例如記憶體耗盡），
 // 紀錄會留到下次開機。
-func (s *Store) SetStarting(worldID string) error {
-	return s.replace(markerName, []byte(worldID+"\n"))
+func (s *Store) SetStarting(worldID, commit string) error {
+	return s.replace(markerName, []byte(worldID+" "+commit+"\n"))
 }
 
 // Starting 回傳遺留的啟動紀錄
-func (s *Store) Starting() (string, bool, error) {
+func (s *Store) Starting() (worldID, commit string, found bool, err error) {
 	raw, err := os.ReadFile(filepath.Join(s.root, markerName))
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", false, nil
+		return "", "", false, nil
 	}
 	if err != nil {
-		return "", false, err
+		return "", "", false, err
 	}
-	return strings.TrimSpace(string(raw)), true, nil
+	worldID, commit, _ = strings.Cut(strings.TrimSpace(string(raw)), " ")
+	return worldID, commit, true, nil
 }
 
 // ClearStarting 移除啟動紀錄

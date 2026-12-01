@@ -112,7 +112,10 @@ func (p *downloadProxy) Err() error {
 	if p.exceed {
 		return fmt.Errorf("%w: 下載量超過上限 %d 位元組", ErrRules, p.rules.maxBytes)
 	}
-	return p.refused
+	if p.refused != nil {
+		return fmt.Errorf("%w: %w", ErrRules, p.refused)
+	}
+	return nil
 }
 
 func (p *downloadProxy) refuse(w http.ResponseWriter, err error) {

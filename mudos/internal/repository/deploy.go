@@ -115,29 +115,60 @@ func exists(path string) (bool, error) {
 	return err == nil, err
 }
 
-// available 確認 id 在本伺服器完全沒有使用過，避免新世界繼承舊的資料與角色
-func (d *Deployer) available(id string) error {
+// CheckIDUnused 確認 id 合法、非保留名稱，且沒有任何世界在這台伺服器留下資料或角色綁定，
+// 避免新世界繼承舊的存檔與角色。worldctl 與玩家上傳共用。
+func CheckIDUnused(id, dataDir, accountsPath string) error {
 	probe, err := manifest.Parse([]byte(fmt.Sprintf(`{"manifest_version":1,"world_id":%q,"version":"0.0.0","name":"x"}`, id)), id)
 	if err != nil || probe.WorldID != id {
-		return fmt.Errorf("world_id %q 不合法（小寫英數、- 或 _，開頭為英數，最多 64 字元）", id)
+		return fmt.Errorf("%w: world_id %q 不合法（小寫英數、- 或 _，開頭為英數，最多 64 字元）", ErrRules, id)
 	}
-	if id == "platform" {
-		return errors.New("world_id \"platform\" 保留給平台帳號資料")
+	if slices.Contains(reservedWorldIDs, id) {
+		return fmt.Errorf("%w: world_id %q 是保留名稱", ErrRules, id)
+	}
+	data := filepath.Join(dataDir, id)
+	if found, err := exists(data); err != nil {
+		return err
+	} else if found {
+		return fmt.Errorf("%w: %q 已被使用: 資料目錄已存在", ErrRules, id)
+	}
+	// 與伺服器啟動時相同的檢查：某份舊資料曾由同名世界目錄以其他 ID 建立時，伺服器會拒絕載入
+	if err := manifest.CheckIdentity(probe, id, data, dataDir); err != nil {
+		return fmt.Errorf("%w: %q 已被使用: %v", ErrRules, id, err)
+	}
+	if found, err := exists(accountsPath); err != nil {
+		return err
+	} else if found {
+		store, err := platform.OpenStore(accountsPath)
+		if err != nil {
+			return err
+		}
+		accounts, err := store.List()
+		if err != nil {
+			return err
+		}
+		for _, a := range accounts {
+			if _, bound := a.Characters[id]; bound {
+				return fmt.Errorf("%w: %q 已被使用: 有平台帳號在此 ID 綁定了角色", ErrRules, id)
+			}
+		}
+	}
+	return nil
+}
+
+// available 確認 id 在本伺服器完全沒有使用過
+func (d *Deployer) available(id string) error {
+	if err := CheckIDUnused(id, d.DataDir, d.accountsPath()); err != nil {
+		return err
 	}
 	for _, c := range []struct{ path, why string }{
 		{d.worldDir(id), "世界目錄已存在"},
-		{filepath.Join(d.DataDir, id), "資料目錄已存在"},
 		{d.recordPath(id), "部署紀錄已存在"},
 	} {
 		if found, err := exists(c.path); err != nil {
 			return err
 		} else if found {
-			return fmt.Errorf("%q 已被使用: %s (%s)。部署一律建立新世界，不覆蓋", id, c.why, c.path)
+			return fmt.Errorf("%q 已被使用: %s (%s)。要更新已部署的世界請用 update", id, c.why, c.path)
 		}
-	}
-	// 與伺服器啟動時相同的檢查：某份舊資料曾由同名世界目錄以其他 ID 建立時，伺服器會拒絕載入
-	if err := manifest.CheckIdentity(probe, id, filepath.Join(d.DataDir, id), d.DataDir); err != nil {
-		return fmt.Errorf("%q 已被使用: %w", id, err)
 	}
 	// 目錄名稱不一定等於 world_id
 	entries, err := os.ReadDir(d.WorldsDir)
@@ -153,23 +184,6 @@ func (d *Deployer) available(id string) error {
 		}
 		if m, err := manifest.Load(d.worldDir(e.Name()), e.Name()); err == nil && strings.EqualFold(m.WorldID, id) {
 			return fmt.Errorf("%q 已被使用: 目錄 %s 中的世界", id, e.Name())
-		}
-	}
-	if found, err := exists(d.accountsPath()); err != nil {
-		return err
-	} else if found {
-		store, err := platform.OpenStore(d.accountsPath())
-		if err != nil {
-			return err
-		}
-		accounts, err := store.List()
-		if err != nil {
-			return err
-		}
-		for _, a := range accounts {
-			if _, bound := a.Characters[id]; bound {
-				return fmt.Errorf("%q 已被使用: 有平台帳號在此 ID 綁定了角色", id)
-			}
 		}
 	}
 	return nil
@@ -277,7 +291,7 @@ func (d *Deployer) stage(ctx context.Context, req Request, repo, worldID string,
 	if err := checkEntries(snap.entries, d.limits()); err != nil {
 		return nil, err
 	}
-	staging := filepath.Join(work, worldID)
+	staging := filepath.Join(work, "world")
 	if err := snap.extract(ctx, staging); err != nil {
 		return nil, err
 	}
@@ -288,8 +302,8 @@ func (d *Deployer) stage(ctx context.Context, req Request, repo, worldID string,
 	if expect != nil && upstream.WorldID != expect.SourceID {
 		return nil, fmt.Errorf("此版本的 world_id 是 %q，原本部署的是 %q；不是同一個世界", upstream.WorldID, expect.SourceID)
 	}
-	if expect == nil && strings.EqualFold(upstream.WorldID, worldID) {
-		return nil, fmt.Errorf("衍生世界必須使用與來源 %q 不同的 world_id", upstream.WorldID)
+	if worldID == "" {
+		worldID = upstream.WorldID // 沿用作者的 world_id
 	}
 	source := manifest.Source{WorldID: upstream.WorldID, Repository: repo, Commit: snap.commit}
 	if err := rewriteManifest(staging, worldID, upstream.MudlibID, source); err != nil {
@@ -336,12 +350,22 @@ func (d *Deployer) Prepare(ctx context.Context, req Request, id string) (*Plan, 
 	if err != nil {
 		return nil, err
 	}
-	if err := d.available(id); err != nil {
-		return nil, err
+	// 指定了 ID 就先檢查，不必抓取就能拒絕
+	if id != "" {
+		if err := d.available(id); err != nil {
+			return nil, err
+		}
 	}
 	plan, err := d.stage(ctx, req, repo, id, nil)
 	if err != nil {
 		return nil, err
+	}
+	if id == "" {
+		id = plan.Record.WorldID
+		if err := d.available(id); err != nil {
+			plan.Close()
+			return nil, err
+		}
 	}
 	plan.commit = func() error {
 		unlock, err := d.lock()

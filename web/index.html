@@ -323,6 +323,24 @@
             font-size: 11px; color: var(--text-main); background: var(--bg-secondary);
             border: 1px solid var(--border-color); padding: 2px 7px; border-radius: 4px;
         }
+        #my-worlds { margin-top: 26px; border-top: 1px solid var(--border-color); padding-top: 16px; display: none; }
+        #my-worlds.active { display: block; }
+        #my-worlds h2 { font-size: 17px; margin: 0 0 8px 0; color: #fff; }
+        .mw-hint { font-size: 12px; color: var(--text-muted); line-height: 1.7; margin-bottom: 10px; overflow-wrap: anywhere; }
+        .mw-hint code { background: var(--bg-card); padding: 1px 6px; border-radius: 4px; color: var(--text-main); user-select: all; }
+        .mw-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .mw-row input {
+            padding: 8px 10px; font-size: 14px; border-radius: 6px; min-width: 0;
+            border: 1px solid var(--border-color); background: #0b0e14; color: #e5e7eb;
+        }
+        #mw-url { flex: 3 1 260px; }
+        #mw-ref { flex: 1 1 120px; }
+        #mw-status { font-size: 13px; margin: 10px 0; min-height: 1.2em; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #mw-status.failed { color: #fca5a5; }
+        .mw-world { background: rgba(26, 33, 48, 0.94); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+        .mw-world-info { font-size: 12px; color: var(--text-muted); margin: 4px 0 8px 0; overflow-wrap: anywhere; }
+        .mw-world input { flex: 0 1 160px; }
+
         .btn-enter-world {
             margin-top: auto;
             background: var(--accent);
@@ -539,6 +557,21 @@
             <div id="world-grid" class="world-grid">
                 <div style="color:var(--text-muted);text-align:center;grid-column:1/-1;">正在載入世界清單...</div>
             </div>
+            <section id="my-worlds">
+                <h2>🛠️ 我的世界</h2>
+                <div class="mw-hint">
+                    世界放在公開的 https git 儲存庫，<code>manifest.json</code> 要在根目錄，並加上
+                    <code id="mw-publisher"></code>。全部檔案不得超過 50 MB。<br>
+                    發佈後不經審核就對所有玩家開放，世界程式沒有隔離保護。請只發佈你信任、能負責的內容。
+                </div>
+                <form id="mw-form" class="mw-row" onsubmit="publishWorld({url: document.getElementById('mw-url').value.trim(), ref: document.getElementById('mw-ref').value.trim()}); return false;">
+                    <input id="mw-url" placeholder="https://…/my-world.git" autocapitalize="none" spellcheck="false" required>
+                    <input id="mw-ref" placeholder="分支或標籤" autocapitalize="none" spellcheck="false" required>
+                    <button type="submit" class="tool-btn" id="mw-submit">發佈</button>
+                </form>
+                <div id="mw-status" role="status"></div>
+                <div id="mw-list"></div>
+            </section>
         </div>
     </div>
 
@@ -718,6 +751,102 @@ function renderLobby(worlds) {
     });
 }
 
+// ── 我的世界（伺服器開放上傳時才顯示）─────────────────────
+// 名稱、位址與錯誤訊息都由上傳者控制，只能用 textContent 顯示
+let myWorldsTimer = null;
+const myWorldRefs = {};
+
+function hideMyWorlds() {
+    clearTimeout(myWorldsTimer);
+    document.getElementById("my-worlds").classList.remove("active");
+}
+
+async function loadMyWorlds() {
+    clearTimeout(myWorldsTimer);
+    let data;
+    try {
+        const res = await fetch("/api/worlds/mine", { credentials: "same-origin" });
+        if (!res.ok) { hideMyWorlds(); return; }
+        data = await res.json();
+    } catch (_) { return; }
+    renderMyWorlds(data);
+    if (data.job && data.job.state === "running") myWorldsTimer = setTimeout(loadMyWorlds, 2000);
+}
+
+function setMyWorldStatus(text, failed) {
+    const el = document.getElementById("mw-status");
+    el.textContent = text;
+    el.classList.toggle("failed", !!failed);
+}
+
+function renderMyWorlds(data) {
+    document.getElementById("my-worlds").classList.add("active");
+    document.getElementById("mw-publisher").textContent = `"publisher": "${data.publisher}"`;
+    const running = !!data.job && data.job.state === "running";
+    const form = document.getElementById("mw-form");
+    form.style.display = data.can_publish ? "" : "none";
+    document.getElementById("mw-submit").disabled = running;
+    if (!data.can_publish) setMyWorldStatus("目前只開放管理者發佈世界。", false);
+    else if (running) setMyWorldStatus("處理中，最多需要幾分鐘…", false);
+    else if (data.job) setMyWorldStatus(data.job.message || "", data.job.state === "failed");
+
+    const list = document.getElementById("mw-list");
+    list.replaceChildren();
+    (data.worlds || []).forEach(w => {
+        const box = document.createElement("div");
+        box.className = "mw-world";
+        const title = document.createElement("strong");
+        const state = w.running ? "執行中" : (w.disabled ? "已停用" : "未載入");
+        title.textContent = `${w.world_id}（${state}）`;
+        const info = document.createElement("div");
+        info.className = "mw-world-info";
+        const ref = String(w.ref || "").replace(/^refs\/(heads|tags)\//, "");
+        info.textContent = `${w.url}　${ref} @ ${String(w.commit).slice(0, 8)}` +
+            (w.disabled_reason ? `　停用原因：${w.disabled_reason}` : "");
+        box.append(title, info);
+        if (data.can_publish) {
+            const row = document.createElement("div");
+            row.className = "mw-row";
+            const input = document.createElement("input");
+            input.value = myWorldRefs[w.world_id] ?? ref;
+            input.oninput = () => { myWorldRefs[w.world_id] = input.value; };
+            input.setAttribute("aria-label", "分支或標籤");
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "tool-btn";
+            button.textContent = "更新";
+            button.disabled = running;
+            button.onclick = () => publishWorld({ world_id: w.world_id, ref: input.value.trim() });
+            row.append(input, button);
+            box.appendChild(row);
+        }
+        list.appendChild(box);
+    });
+}
+
+async function publishWorld(request) {
+    document.getElementById("mw-submit").disabled = true;
+    setMyWorldStatus("送出中…", false);
+    try {
+        const res = await fetch("/api/worlds/publish", {
+            method: "POST", credentials: "same-origin",
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify(request)
+        });
+        if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            setMyWorldStatus(body.error || `發佈失敗（${res.status}）`, true);
+            document.getElementById("mw-submit").disabled = false;
+            return;
+        }
+    } catch (_) {
+        setMyWorldStatus("無法連線到伺服器", true);
+        document.getElementById("mw-submit").disabled = false;
+        return;
+    }
+    await loadMyWorlds();
+    fetchWorlds();
+}
+
 function showLobby(worlds) {
     document.getElementById("lobby-overlay").classList.add("active");
     document.getElementById("btn-switch-world").style.display = "none";
@@ -730,9 +859,11 @@ function showLobby(worlds) {
     } else {
         fetchWorlds();
     }
+    loadMyWorlds();
 }
 
 function hideLobby() {
+    clearTimeout(myWorldsTimer);
     document.getElementById("lobby-overlay").classList.remove("active");
     document.getElementById("lobby-error").style.display = "none";
 }
