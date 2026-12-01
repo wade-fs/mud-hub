@@ -423,5 +423,6 @@ func (d *Driver) DestructObject(obj *object.LPCObject) {
 	}
 	d.mu.Lock()
 	delete(d.ObjectTable, obj.Filename)
+	delete(d.UUIDTable, obj.UUID)
 	d.mu.Unlock()
 }
