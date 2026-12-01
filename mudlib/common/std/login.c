@@ -155,6 +155,9 @@ void create_user(string password_hash) {
     user->set_password(password_hash);
     user->set_lang(browser_lang ? browser_lang : "zh-TW");
     user->set_role("player");
+    // 有登記預設名稱的平台帳號（見 /secure/default_names_d.c）直接使用該名稱
+    string default_name = load_object("/secure/default_names_d.c")->query_default_name(query_platform_name());
+    if (default_name) user->set_name(default_name, ({ current_id }));
     apply_platform_role(user);
     write("帳號建立完成！\n");
     exec(user, this_object());

@@ -115,6 +115,12 @@ void platform_enter() {
     }
     // 平台帳號的角色沒有世界密碼
     current_pass = "";
+    // 有登記預設名稱的帳號（見 /secure/default_names_d.c）不再詢問暱稱
+    string default_name = load_object("/secure/default_names_d.c")->query_default_name(query_platform_name());
+    if (default_name) {
+        get_nickname(default_name);
+        return;
+    }
     write("請輸入您在遊戲中的暱稱：");
     input_to("get_nickname");
 }

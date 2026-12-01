@@ -53,7 +53,8 @@ int main(object me, string verb, string arg) {
         "/tests/test_var_decl.c",
         "/tests/test_yaml.c",
         "/tests/test_overlay_formosa_saga.c",
-        "/tests/test_shared_cmds.c"
+        "/tests/test_shared_cmds.c",
+        "/tests/test_default_names.c"
     });
 
     int total = 0;

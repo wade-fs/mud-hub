@@ -32,6 +32,7 @@ RUN apk add --no-cache libc6-compat ca-certificates git
 # 複製執行檔、統一 Web 前端與唯讀 mudlib（與 data/ 平行分離）
 COPY --from=builder /app/bin/mud /app/bin/mud
 COPY --from=builder /app/bin/platformctl /app/bin/platformctl
+COPY --from=builder /app/scripts/docker-entrypoint.sh /app/bin/docker-entrypoint.sh
 COPY --from=builder /app/web /app/web
 COPY --from=builder /app/mudlib/worlds /app/mudlib/worlds
 COPY --from=builder /app/mudlib/common /app/mudlib/common
@@ -46,7 +47,7 @@ RUN if [ -f /app/web/index.html ]; then \
         /app/web/index.html; \
     fi && \
     mkdir -p /app/data && \
-    chown -R 10001:10001 /app && chmod -R a+rX /app && chmod +x /app/bin/mud
+    chown -R 10001:10001 /app && chmod -R a+rX /app && chmod +x /app/bin/mud /app/bin/docker-entrypoint.sh
 
 USER 10001:10001
 
@@ -58,4 +59,7 @@ EXPOSE 7860
 # -data 是資料根目錄，Gateway 會自行加上 /<world_id>。
 # 跨服通訊預設關閉。要提供或加入 Hub，在 CMD 加上 "-federation-hub" 或 "-federation-url"
 # （見 docs/federation.md）。節點金鑰存於 /app/data/node.key，請備份。
+# 入口程式先用環境變數 MUD_ADMIN_PASSWORD 建立管理者帳號 wade（已存在則略過），
+# 再附上 -admins wade 啟動 Gateway。
+ENTRYPOINT ["/app/bin/docker-entrypoint.sh"]
 CMD ["./bin/mud", "-worlds", "mudlib/worlds", "-common", "mudlib/common", "-data", "/app/data", "-static", "web", "-port", "7860"]

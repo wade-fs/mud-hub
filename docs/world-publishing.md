@@ -256,7 +256,7 @@ mud -uploaded-worlds <data>/worlds -world-uploads all -public-host mud.example.c
 ### 上線順序
 
 1. `make k8s`：只更新映像。啟動參數仍是映像的 `CMD`，上傳保持關閉。確認網站正常。
-2. 在網站註冊要當管理者的帳號。**必須在下一步之前**：列在 `-admins` 的名稱不能再註冊，而 Pod 內無法用 `platformctl` 建立帳號。
+2. 在網站註冊要當管理者的帳號。**必須在下一步之前**：列在 `-admins` 的名稱不能再註冊，而 Pod 內無法用 `platformctl` 建立帳號。`wade` 例外：映像入口程式在伺服器啟動前建立它（見 `platform-accounts.md`）。
 3. 以 PR 修改 `tenants/wade/mud.yaml`：`command`／`args`（取代整個 `CMD`，所有參數都要列）、`GOMEMLIMIT=190MiB`、`startupProbe`。`startupProbe` 避免載入世界期間被 liveness 重啟，那會使正在載入的世界被停用。只能在步驟 1 的映像上線後做：舊映像不認得新參數。修改要依步驟 1 合併後的 `origin/main` 產生（映像摘要那一行已改變，事先做好的 patch 套不上）。
 4. 確認管理面板出現，併入測試世界。名額只有一個且 `-world-uploads=all` 時，最先併入的人取得它；要避免可先設 `admins`。
 

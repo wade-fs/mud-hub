@@ -79,12 +79,16 @@ manifest.write_text(new_text, encoding="utf-8")
 print(f"Updated {count} image reference(s) in {manifest}")
 PY
 
-if git -C "${K8S_DIR}" diff --quiet "${K8S_MANIFEST}"; then
-    echo "ℹ️  ${K8S_MANIFEST} already uses ${IMAGE_REPO}@${DIGEST}; no PR needed."
+# 管理者帳號（wade）的初始密碼 Secret 與環境變數，見 scripts/k8s-admin.sh
+"$(dirname "$0")/k8s-admin.sh" "${K8S_DIR}" "${K8S_MANIFEST}"
+
+TENANT_DIR="$(dirname "${K8S_MANIFEST}")"
+if [ -z "$(git -C "${K8S_DIR}" status --porcelain "${TENANT_DIR}")" ]; then
+    echo "ℹ️  ${TENANT_DIR} already up to date with ${IMAGE_REPO}@${DIGEST}; no PR needed."
     exit 0
 fi
 
-git -C "${K8S_DIR}" add "${K8S_MANIFEST}"
+git -C "${K8S_DIR}" add "${TENANT_DIR}"
 git -C "${K8S_DIR}" commit -m "chore(mud): update mud-hub image (${MUD_COMMIT})"
 
 echo "📤 Pushing branch ${BRANCH} to origin..."

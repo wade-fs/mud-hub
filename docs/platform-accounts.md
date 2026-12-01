@@ -29,6 +29,21 @@
 
 `-admins` 列出的名稱不能自行註冊。進入支援的世界時角色為 `god`；自清單移除並重啟後，下次進入時降級並收回 `/` 寫入權限。
 
+### 預設管理者 wade（容器映像）
+
+映像的 `ENTRYPOINT` 是 `scripts/docker-entrypoint.sh`，每次啟動都會：
+
+1. 若環境變數 `MUD_ADMIN_PASSWORD` 有值，建立帳號 `MUD_ADMIN_NAME`（預設 `wade`）；帳號已存在時維持原密碼，不覆寫。密碼須為 10 到 72 位元組。
+2. 在 `CMD` 後附加 `-admins <MUD_ADMIN_NAME>`。這一步與密碼無關：沒有密碼時帳號不會被建立，但名稱仍被保留，不能被別人註冊。
+
+`make k8s` 透過 `scripts/k8s-admin.sh` 處理密碼：從環境變數 `MUD_ADMIN_PASSWORD` 或檔案 `~/.config/mud-hub/admin-password`（`MUD_ADMIN_PASSWORD_FILE` 可改路徑）讀取，用 sops 加密成 `tenants/wade/mud-admin-secret.yaml`，並在 `mud.yaml` 加上取自該 Secret 的環境變數。Secret 已存在時不重寫，所以不會改變既有密碼；要換密碼用 `platformctl passwd`。k8s 的 `command` 會取代 `ENTRYPOINT`，只改 `args` 則保留入口程式。
+
+本機：`make dev-admin` 建立 `data/platform/accounts.json` 的 wade 帳號（密碼從終端機輸入），`make run-mud` 以 `-admins wade` 啟動。
+
+### 預設角色名稱
+
+`mudlib/common/secure/default_names_d.c` 登記平台帳號對應的預設角色名稱（目前只有 `wade` → `菠蘿麵包`）。有登記的帳號進入內建世界時略過「暱稱」提問；`common` 登入（範本與新世界）直接用這個名稱建立角色。角色身分仍由 `-admins` 決定。
+
 其他指令：`passwd`、`disable`、`enable`、`list`。停用或改密碼會撤銷工作階段，執行中的伺服器最多 10 秒後中斷該連線。
 
 **「第一位玩家自動成為管理者」已移除**（`mudlib/common` 與 `mudlib/worlds/` 下的世界）。`-platform-auth=false` 時**沒有內建方式**產生第一位管理者。根目錄的舊版目錄（如 `testlib/`）仍會讓第一位玩家成為管理者。

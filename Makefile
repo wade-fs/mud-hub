@@ -38,7 +38,7 @@ K8S_DOCKERFILE ?= Dockerfile.mud
 K8S_DIR ?= $(HOME)/src/Simba/k8s
 K8S_MANIFEST ?= tenants/wade/mud.yaml
 
-.PHONY: all clean clean-txt test test-go test-driver test-worlds test-fs fsmud fsmud.exe mud mud.exe mudhub mudhub.exe platformctl platformctl.exe worldctl worldctl.exe dist run-mud run-fs push push-github k8s-build k8s-push k8s log
+.PHONY: all clean clean-txt test test-go test-driver test-worlds test-fs fsmud fsmud.exe mud mud.exe mudhub mudhub.exe platformctl platformctl.exe worldctl worldctl.exe dist run-mud dev-admin run-fs push push-github k8s-build k8s-push k8s log
 
 all: mud mud.exe mudhub mudhub.exe fsmud fsmud.exe
 
@@ -150,7 +150,13 @@ test-worlds: mudhub
 run-mud: log
 	@ [ ! -f bin/mud ] && make mud || true
 	@echo "🌐 Starting MudHub Multi-World Gateway..."
-	@ ./bin/mud -worlds mudlib/worlds -common mudlib/common -data data --hub none 2>&1 | tee log/run-mud.txt
+	@ ./bin/mud -worlds mudlib/worlds -common mudlib/common -data data -admins wade --hub none 2>&1 | tee log/run-mud.txt
+
+# 建立本機的管理者帳號 wade（run-mud 以 -admins wade 啟動，登入後是 god）
+# 密碼從終端機輸入，不會留在 shell 記錄；帳號已存在時會報錯，不影響既有帳號。
+dev-admin: platformctl
+	@ read -r -s -p "wade 的密碼（10 到 72 字元）：" pw; echo; \
+	  printf '%s\n' "$$pw" | ./bin/platformctl -accounts data/platform/accounts.json create wade
 
 # 正常執行 Legacy FS 伺服器
 run-fs: log
