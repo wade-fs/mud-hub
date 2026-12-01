@@ -296,10 +296,6 @@ int valid_write(string file, mixed user, string func)
         if( file == "/adm/daemons/securityd.c" )
           return 0;
 */
-        // 🚀 關鍵修正：使用 Go-style 判定路徑
-        dir = base_name(user);
-        if( str_has_prefix(dir, "/area/lm/") && str_has_prefix(file, "/data/lm") )
-                return 1;
 
         // Let user save their save file
         if( func=="save_object" ) {

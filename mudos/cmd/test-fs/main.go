@@ -138,84 +138,176 @@ func run() error {
 	defer conn.Close()
 
 	// 讀取回傳並匹配關鍵字
-	received := make(chan string, 100)
-	go func() {
-		for {
-			_, message, err := conn.ReadMessage()
-			if err != nil {
-				return
-			}
-			var msg WsMsg
-			if err := json.Unmarshal(message, &msg); err == nil {
-				if msg.Type == "mud_text" || msg.Type == "chat" {
-					fmt.Printf("🖥️  [Server]: %s\n", msg.Payload)
-					received <- msg.Payload
+	type reader struct {
+		ch   chan string
+		conn *websocket.Conn
+	}
+	startReader := func(c *websocket.Conn) *reader {
+		r := &reader{ch: make(chan string, 100), conn: c}
+		go func() {
+			for {
+				_, message, err := c.ReadMessage()
+				if err != nil {
+					return
+				}
+				var msg WsMsg
+				if err := json.Unmarshal(message, &msg); err == nil {
+					if msg.Type == "mud_text" || msg.Type == "chat" {
+						fmt.Printf("🖥️  [Server]: %s\n", msg.Payload)
+						r.ch <- msg.Payload
+					}
 				}
 			}
-		}
-	}()
+		}()
+		return r
+	}
 
-	// 輔助函式：等待特定字串出現
-	waitFor := func(keyword string, timeout time.Duration) bool {
+	waitFor := func(r *reader, keyword string, timeout time.Duration) (string, bool) {
 		deadline := time.Now().Add(timeout)
 		for time.Now().Before(deadline) {
 			select {
-			case msg := <-received:
+			case msg := <-r.ch:
 				if strings.Contains(msg, keyword) {
-					return true
+					return msg, true
 				}
 			case <-time.After(100 * time.Millisecond):
 				continue
 			}
 		}
-		return false
+		return "", false
 	}
 
-	// 4. 模擬登入流程
-	sendMsg := func(text string) error {
+	sendMsg := func(c *websocket.Conn, text string) error {
 		payload, _ := json.Marshal(WsMsg{Type: "cmd", Payload: text})
-		return conn.WriteMessage(websocket.TextMessage, payload)
+		return c.WriteMessage(websocket.TextMessage, payload)
 	}
 
-	if !waitFor("guest", 5*time.Second) {
+	r1 := startReader(conn)
+
+	// 4. 模擬 guest 登入流程（不再需要按 Enter 鍵繼續）
+	if _, ok := waitFor(r1, "guest", 5*time.Second); !ok {
 		return fmt.Errorf("未收到登入提示")
 	}
 
-	// A. 輸入 guest
 	log.Println("⌨️  [Client]: 正在輸入 'guest'...")
-	if err := sendMsg("guest"); err != nil {
+	if err := sendMsg(conn, "guest"); err != nil {
 		return fmt.Errorf("送出 guest 失敗: %w", err)
 	}
 
-	if !waitFor("請按 Enter 鍵繼續", 5*time.Second) {
-		return fmt.Errorf("未偵測到 '請按 Enter 鍵繼續' 提示")
+	sawNews := false
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !sawNews {
+		select {
+		case msg := <-r1.ch:
+			if strings.Contains(msg, "請按 Enter 鍵繼續") {
+				return fmt.Errorf("登入流程仍出現 '請按 Enter 鍵繼續'")
+			}
+			if strings.Contains(msg, "最新消息") {
+				sawNews = true
+			}
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-
-	// B. 關鍵測試：純 Enter
-	time.Sleep(500 * time.Millisecond)
-	log.Println("⌨️  [Client]: 正在按下 'Enter' (空字串)...")
-	if err := sendMsg(""); err != nil {
-		return fmt.Errorf("送出空字串失敗: %w", err)
+	if !sawNews {
+		return fmt.Errorf("guest 登入後未直接進入世界看到最新消息")
 	}
+	log.Println("✅ guest 登入已取消 '請按 Enter 鍵繼續'，直接進入世界並看到最新消息！")
 
-	if waitFor("最新消息", 5*time.Second) {
-		log.Println("✅ 成功通過 '純 Enter' 測試，看到最新消息！")
-	} else {
-		return fmt.Errorf("'純 Enter' 測試失敗，未看到最新消息")
-	}
-
-	// C. 測試 refresh 崩潰 (模擬斷線)
+	// 5. 測試 refresh 斷線重連 + 創角保護中文「菠蘿麵包」與屬性輸入無 ^M
 	log.Println("🔄 正在模擬網頁 refresh (斷線並重新連線)...")
 	conn.Close()
 	time.Sleep(1 * time.Second)
 
-	log.Println("🔌 重新連線...")
+	log.Println("🔌 重新連線 (測試創角中文保護與屬性提示)...")
 	conn2, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("重新連線失敗，伺服器可能已崩潰: %w", err)
 	}
-	log.Println("✅ 重新連線成功，伺服器未崩潰！")
-	conn2.Close()
+	defer conn2.Close()
+	r2 := startReader(conn2)
+
+	if _, ok := waitFor(r2, "guest", 5*time.Second); !ok {
+		return fmt.Errorf("重新連線後未收到登入提示")
+	}
+	if err := sendMsg(conn2, "testuser"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "確定嗎", 5*time.Second); !ok {
+		return fmt.Errorf("未收到確定創角提示")
+	}
+	if err := sendMsg(conn2, "y"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "您的中文名字", 5*time.Second); !ok {
+		return fmt.Errorf("未收到中文名字提示")
+	}
+	if err := sendMsg(conn2, "菠蘿麵包"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "這種名字會造成其他人的困擾", 5*time.Second); !ok {
+		return fmt.Errorf("中文名字 '菠蘿麵包' 未被保護")
+	}
+	log.Println("✅ 中文名字 '菠蘿麵包' 已受保護！")
+
+	if err := sendMsg(conn2, "測試人物"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "請設定您的密碼", 5*time.Second); !ok {
+		return fmt.Errorf("未收到設定密碼提示")
+	}
+	if err := sendMsg(conn2, "pass123"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "確認您沒記錯", 5*time.Second); !ok {
+		return fmt.Errorf("未收到確認密碼提示")
+	}
+	if err := sendMsg(conn2, "pass123"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "電子郵件地址", 5*time.Second); !ok {
+		return fmt.Errorf("未收到電子郵件提示")
+	}
+	if err := sendMsg(conn2, "test@example.com"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "男性(m)", 5*time.Second); !ok {
+		return fmt.Errorf("未收到性別提示")
+	}
+	if err := sendMsg(conn2, "m"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "膂力", 5*time.Second); !ok {
+		return fmt.Errorf("未收到天賦設定提示")
+	}
+	if err := sendMsg(conn2, "20"); err != nil {
+		return err
+	}
+	attrMsg, ok := waitFor(r2, "定性", 5*time.Second)
+	if !ok {
+		return fmt.Errorf("未收到下一項天賦設定提示")
+	}
+	if strings.Contains(attrMsg, "^M") {
+		return fmt.Errorf("屬性提示仍包含 ^M 字元: %q", attrMsg)
+	}
+	log.Println("✅ 屬性提示無 ^M！")
+
+	// 6. 測試英文 wade 受保護
+	conn3, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	if err != nil {
+		return fmt.Errorf("第三次連線失敗: %w", err)
+	}
+	defer conn3.Close()
+	r3 := startReader(conn3)
+	if _, ok := waitFor(r3, "guest", 5*time.Second); !ok {
+		return fmt.Errorf("第三次連線未收到登入提示")
+	}
+	if err := sendMsg(conn3, "wade"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r3, "不能由 wade 當開頭", 5*time.Second); !ok {
+		return fmt.Errorf("英文名字 'wade' 未被保護")
+	}
+	log.Println("✅ 英文名字 'wade' 已受保護！")
 
 	log.Println("✅ 整合測試執行完畢。")
 	return nil

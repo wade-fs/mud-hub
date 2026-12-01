@@ -20,7 +20,6 @@ void create() {
     set("exits/" + "south", "./room_4_3.c");
     set("exits/" + "west", "./room_3_4.c");
     set("exits/" + "east", "./room_5_4.c");
-    set("exits/" + "lm", "/area/lm/center_world.c");
 
     // 廣場守衛
     spawn_npc("/npc/guard.c");

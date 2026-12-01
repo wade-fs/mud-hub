@@ -40,7 +40,6 @@ set("objects", ([ /* sizeof() == 3 */
   "east" : "/open/wiz/restore",
   "north" : "/open/wiz/fsroom2",
   "west" : "/open/wiz/skroom",
-  "lm" : "/area/lm/center_world.c",
 ]));
   set("outdoors", "/open/common");
   set("valid_startroom", 1);

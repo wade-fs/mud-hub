@@ -22,7 +22,6 @@ void create() {
     set("exits/" + "west", "./room_3_5.c");
     set("exits/" + "north", "./room_4_6.c");
     set("exits/" + "south", "./room_4_4.c"); // 連接中央廣場
-    set("exits/" + "lm", "/area/lm/guild_world.c");
 
     // 產生老闆
     spawn_npc("/npc/guild_master.c");

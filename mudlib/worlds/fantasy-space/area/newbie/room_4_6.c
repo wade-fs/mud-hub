@@ -21,7 +21,6 @@ void create() {
     set("coordinate", ({ 4, 6, 0 }));
     set("exits/" + "south", "./room_4_5.c");
     set("exits/" + "north", "./room_4_7.c");
-	set("exits/" + "lm", "/area/lm/world.c");
 
     spawn_npc("/npc/mage_teacher.c");
 }
