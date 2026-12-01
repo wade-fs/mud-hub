@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"mudos/internal/gateway"
@@ -51,9 +52,26 @@ func TestLegacyWorldGuestLoginThroughGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	readUntilType(t, conn, "world_selected")
-	readMudTextContaining(t, conn, "guest")
+	waitLegacyText(t, conn, "guest")
 	if err := conn.WriteJSON(Message{Type: "cmd", Payload: "guest"}); err != nil {
 		t.Fatal(err)
 	}
-	readMudTextContaining(t, conn, "最新消息")
+	waitLegacyText(t, conn, "最新消息")
+}
+
+// 舊版世界載入較慢，其他套件同時執行時 3 秒不夠
+func waitLegacyText(t *testing.T, conn *websocket.Conn, substr string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	_ = conn.SetReadDeadline(deadline)
+	for time.Now().Before(deadline) {
+		var msg Message
+		if err := conn.ReadJSON(&msg); err != nil {
+			t.Fatalf("read ws waiting for %q: %v", substr, err)
+		}
+		if msg.Type == "mud_text" && strings.Contains(msg.Payload, substr) {
+			return
+		}
+	}
+	t.Fatalf("timeout waiting for mud_text containing %q", substr)
 }
