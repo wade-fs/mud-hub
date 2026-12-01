@@ -174,6 +174,8 @@ func New(config DriverConfig) *Driver {
 func (d *Driver) Exec(fn func()) {
 	d.execMu.Lock()
 	defer d.execMu.Unlock()
+	// 腳本的 exec()、set_this_player() 會改掉目前玩家，不可留到下一個進入點
+	defer d.keepPlayerContext()()
 	fn()
 }
 

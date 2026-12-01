@@ -19,9 +19,15 @@ func (d *Driver) GetThisObject() *object.LPCObject {
 
 // 🚀 新增：暫時設定玩家上下文，回傳恢復函式
 func (d *Driver) setPlayerContext(p *PlayerConnection) func() {
+	restore := d.keepPlayerContext()
+	d.playerContexts.Store(getGID(), p)
+	return restore
+}
+
+// keepPlayerContext 記下目前的玩家上下文，回傳恢復函式
+func (d *Driver) keepPlayerContext() func() {
 	gid := getGID()
 	old, ok := d.playerContexts.Load(gid)
-	d.playerContexts.Store(gid, p)
 	return func() {
 		if ok {
 			d.playerContexts.Store(gid, old)
