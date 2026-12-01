@@ -12,6 +12,7 @@ import (
 	"mudos/internal/confine"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"mudos/driver"
 )
@@ -44,6 +45,46 @@ type Source struct {
 	Commit     string `json:"commit,omitempty"`
 }
 
+// Engine 是舊版 mudlib 需要的直譯器選項（例如 fs/）。只有隨映像出貨的內建世界採用；
+// 上傳世界的這個欄位會被忽略，因為它能改變心跳頻率與共用層，不該由上傳者決定。
+// 全部省略時行為與先前完全相同。
+type Engine struct {
+	// Master、SimulEfun 是世界目錄內的虛擬路徑，例如 "/adm/obj/master.c"
+	Master    string `json:"master,omitempty"`
+	SimulEfun string `json:"simul_efun,omitempty"`
+	// GlobalInclude 是每個檔案自動引入的標頭檔，例如 "globals.h"
+	GlobalInclude string `json:"global_include,omitempty"`
+	// StripModifiers 移除 static、varargs、nomask 等修飾詞（相容舊版 LPC）
+	StripModifiers bool `json:"strip_modifiers,omitempty"`
+	// HeartBeatMS 是心跳間隔（毫秒）；0 沿用 Gateway 的設定
+	HeartBeatMS int `json:"heartbeat_ms,omitempty"`
+	// CleanupMinutes 是清理閒置物件的間隔（分鐘）；0 沿用 Gateway 的設定
+	CleanupMinutes int `json:"cleanup_minutes,omitempty"`
+	// NoCommon 讓這個世界不疊上 mudlib/common，只讀自己的目錄
+	NoCommon bool `json:"no_common,omitempty"`
+}
+
+func (e Engine) validate() error {
+	for name, path := range map[string]string{"master": e.Master, "simul_efun": e.SimulEfun} {
+		if path == "" {
+			continue
+		}
+		if !strings.HasPrefix(path, "/") || strings.Contains(path, "..") {
+			return fmt.Errorf("engine.%s must be an absolute world path without \"..\": %q", name, path)
+		}
+	}
+	if strings.Contains(e.GlobalInclude, "..") {
+		return fmt.Errorf("engine.global_include must not contain \"..\": %q", e.GlobalInclude)
+	}
+	if e.HeartBeatMS != 0 && (e.HeartBeatMS < 100 || e.HeartBeatMS > 60000) {
+		return fmt.Errorf("engine.heartbeat_ms must be 0 or between 100 and 60000: %d", e.HeartBeatMS)
+	}
+	if e.CleanupMinutes < 0 || e.CleanupMinutes > 1440 {
+		return fmt.Errorf("engine.cleanup_minutes must be between 0 and 1440: %d", e.CleanupMinutes)
+	}
+	return nil
+}
+
 // Manifest 世界描述
 type Manifest struct {
 	ManifestVersion int                          `json:"manifest_version,omitempty"`
@@ -59,6 +100,7 @@ type Manifest struct {
 	I18nOverrides   map[string]map[string]string `json:"i18n_overrides,omitempty"`
 	Requires        Requires                     `json:"requires,omitzero"`
 	Source          Source                       `json:"source,omitzero"`
+	Engine          Engine                       `json:"engine,omitzero"`
 	// Publish 是上傳世界同意併入的伺服器主機名稱；內建世界不需要
 	Publish string `json:"publish,omitempty"`
 
@@ -129,6 +171,9 @@ func Parse(raw []byte, dirName string) (Manifest, error) {
 		}
 	}
 
+	if err := m.Engine.validate(); err != nil {
+		return Manifest{}, err
+	}
 	if need := m.Requires.DriverAPI; need < 0 || need > driver.APIVersion {
 		return Manifest{}, fmt.Errorf("world requires driver_api %d, this driver provides %d", need, driver.APIVersion)
 	}

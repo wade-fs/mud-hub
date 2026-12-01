@@ -84,3 +84,33 @@ func TestRepositoryManifestsLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineOptionsParseAndValidate(t *testing.T) {
+	m, err := Parse([]byte(`{"manifest_version":1,"world_id":"fantasy","version":"1.0.0",
+		"engine":{"master":"/adm/obj/master.c","heartbeat_ms":2000,"cleanup_minutes":15,"no_common":true}}`), "fantasy")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if m.Engine.Master != "/adm/obj/master.c" || m.Engine.HeartBeatMS != 2000 || !m.Engine.NoCommon {
+		t.Fatalf("engine not parsed: %+v", m.Engine)
+	}
+	if plain, err := Parse([]byte(`{"manifest_version":1,"world_id":"plain","version":"1.0.0"}`), "plain"); err != nil || plain.Engine != (Engine{}) {
+		t.Fatalf("a manifest without engine must leave it empty: %+v, %v", plain.Engine, err)
+	}
+
+	for name, engine := range map[string]string{
+		"relative master":      `{"master":"adm/master.c"}`,
+		"escaping master":      `{"master":"/../master.c"}`,
+		"escaping simul_efun":  `{"simul_efun":"/adm/../../x.c"}`,
+		"escaping include":     `{"global_include":"../globals.h"}`,
+		"heartbeat too fast":   `{"heartbeat_ms":1}`,
+		"heartbeat too slow":   `{"heartbeat_ms":600000}`,
+		"negative cleanup":     `{"cleanup_minutes":-1}`,
+		"cleanup out of range": `{"cleanup_minutes":100000}`,
+	} {
+		raw := `{"manifest_version":1,"world_id":"bad","version":"1.0.0","engine":` + engine + `}`
+		if _, err := Parse([]byte(raw), "bad"); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}

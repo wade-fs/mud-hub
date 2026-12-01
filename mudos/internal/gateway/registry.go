@@ -188,7 +188,7 @@ func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Dura
 	}
 
 	log.Printf("🌍 啟動世界 [%s] (%s) MudLib=%s Data=%s", worldID, mf.Name, spec.dir, dataPath)
-	drv, err := startDriver(driver.DriverConfig{
+	dcfg := driver.DriverConfig{
 		MudLibPath:      spec.dir,
 		CommonPath:      cfg.CommonDir,
 		DataPath:        dataPath,
@@ -202,7 +202,15 @@ func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Dura
 		OnShutdown: func(exitCode int) {
 			log.Printf("🛡️ [Gateway:%s] 已拒絕 shutdown(%d)：Gateway 模式下世界不可關閉伺服器程序", worldID, exitCode)
 		},
-	}, worldID, spec.timeout)
+	}
+	if spec.uploaded {
+		if mf.Engine != (manifest.Engine{}) {
+			log.Printf("⚠️ 世界 [%s]: 上傳世界不採用 manifest 的 engine 選項", worldID)
+		}
+	} else {
+		applyEngine(&dcfg, mf.Engine)
+	}
+	drv, err := startDriver(dcfg, worldID, spec.timeout)
 	if err != nil {
 		return nil, err
 	}
@@ -217,6 +225,25 @@ func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Dura
 	rt := NewDriverRuntime(mf, drv, spec.dir)
 	rt.uploaded, rt.author = spec.uploaded, spec.author
 	return rt, nil
+}
+
+// applyEngine 把內建世界 manifest 的 engine 選項套到 Driver 設定；全部省略時不改任何東西。
+func applyEngine(c *driver.DriverConfig, e manifest.Engine) {
+	if e.Master != "" {
+		c.MasterFile = e.Master
+	}
+	c.SimulEfunFile = e.SimulEfun
+	c.GlobalInclude = e.GlobalInclude
+	c.StripModifiers = e.StripModifiers
+	if e.HeartBeatMS > 0 {
+		c.HeartBeatTick = time.Duration(e.HeartBeatMS) * time.Millisecond
+	}
+	if e.CleanupMinutes > 0 {
+		c.CleanUpInterval = time.Duration(e.CleanupMinutes) * time.Minute
+	}
+	if e.NoCommon {
+		c.CommonPath = ""
+	}
 }
 
 // startDriver 建立並啟動 Driver。timeout 大於 0 時逾時即放棄，之後若啟動完成則立刻停止。
