@@ -39,6 +39,7 @@ int main(object me, string verb, string arg) {
         "/tests/test_combat_classes.c",
         "/tests/test_guilds.c",
         "/tests/test_combat_team.c",
+        "/tests/test_no_pvp.c",
         "/tests/test_currency_chat.c",
         "/tests/test_pets_mounts.c",
         "/tests/test_death_corpse.c",

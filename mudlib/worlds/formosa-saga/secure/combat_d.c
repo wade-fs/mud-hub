@@ -131,6 +131,8 @@ int do_perform(object me, string sid, string target_arg) {
         write("你只能對生物使用招式。\n");
         return 0;
     }
+    // 治療類可以用在玩家身上
+    if (s["type"] != "support" && load_object("/secure/pk_d.c")->refuse_player_attack(me, target)) return 1;
 
     // 消耗資源
     me->use_mp(s["mp"]);

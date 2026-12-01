@@ -34,6 +34,12 @@ int main(object me, string verb, string arg) {
         return 1;
     }
 
+    // 玩家之間用 say 交談；玩家的名稱不能當成 NPC 代號送進任務系統
+    if (userp(target)) {
+        write(target->query_name() + select_lang(([ "en": " is a player. Use say to talk.\n", "zh-TW": " 是玩家，請直接用 say 交談。\n", "zh-CN": " 是玩家，请直接用 say 交谈。\n" ])));
+        return 1;
+    }
+
     if (!living(target)) {
         write(select_lang(([ "en": "Are you asking a statue something?\n", "zh-TW": "你要問一尊雕像什麼嗎？\n", "zh-CN": "你要问一尊雕像什么吗？\n" ])));
     }

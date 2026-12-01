@@ -16,7 +16,7 @@ int do_appraise(object me, string arg) {
     if (!arg || arg == "") { write(_t("appraise_what") + "\n"); return 1; }
     object item = present(arg, me);
     if (!item) item = present(arg, environment(me));
-    if (!item) { 
+    if (!item || userp(item)) { 
         string msg = _t("not_found");
         msg = replace_string(msg, "$arg", arg);
         write(msg + "\n");

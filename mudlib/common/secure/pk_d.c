@@ -9,6 +9,15 @@ void create() {
     ::create();
 }
 
+// 目前不開放攻擊玩家：被打的人會自動還手，攻擊者因此被判為合法自衛，紅名懲罰不會發生。
+// 各世界的攻擊指令要在扣資源之前呼叫；回傳 1 表示已拒絕並告知原因。
+int refuse_player_attack(object me, object target) {
+    if (!target || !userp(target)) return 0;
+    if (target == me) write(select_lang(([ "en": "You cannot attack yourself.\n", "zh-TW": "你無法攻擊自己。\n", "zh-CN": "你无法攻击自己。\n" ])));
+    else write(select_lang(([ "en": "Attacking other players is not allowed.\n", "zh-TW": "目前不能攻擊其他玩家。\n", "zh-CN": "目前不能攻击其他玩家。\n" ])));
+    return 1;
+}
+
 // 檢查 A 攻擊 B 是否屬於「合法自衛」或「團隊保護」
 int is_legal_attack(object a, object b) {
     // 1. 攻擊怪物永遠合法

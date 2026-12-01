@@ -109,6 +109,7 @@ int do_kill(string arg) {
         write("你無法攻擊自己。\n");
         return 1;
     }
+    if (load_object("/secure/pk_d.c")->refuse_player_attack(this_object(), target)) return 1;
     if (!living(target)) {
         write(target->query_name() + " 不是活物，你無法攻擊它。\n");
         return 1;
@@ -166,6 +167,8 @@ int do_fireball(string arg) {
         write("這裡禁止戰鬥，無法施放攻擊性法術！\n");
         return 1;
     }
+
+    if (here && load_object("/secure/pk_d.c")->refuse_player_attack(this_object(), present(arg, here))) return 1;
 
     if (!use_mp(mp_cost)) {
         write("MP 不足，無法施放火球術！（需要 " + sprintf("%d", mp_cost) + " MP）\n");

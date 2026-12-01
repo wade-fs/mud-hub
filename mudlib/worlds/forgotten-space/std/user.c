@@ -11,7 +11,7 @@ inherit "/std/combat.c";
 inherit "/std/retire.c";
 
 // ── 屬性宣告 ────────────────────────────────────────────
-string id, password, role;
+string user_id, password, role; // 不可命名為 id：會蓋掉 id() 函式
 string full_id;  // 星際網路全域識別字：username@mudlib_id，例如 wade@formosa.saga
 string nature;
 string background; // 《遺忘的世界》身世背景
@@ -132,7 +132,7 @@ void setup() {
     }
 
     if (!name) {
-        set_name(id);
+        set_name(user_id);
     }
 
     recalc_stats();
@@ -260,14 +260,14 @@ void move_to_start() {
 }
 
 // ── 基本介面 ─────────────────────────────────────────────
-void set_id(mixed i) { ::set_id(i); if (stringp(i)) id = i; }
-string get_id() { return id; }
+void set_id(mixed i) { ::set_id(i); if (stringp(i)) user_id = i; }
+string get_id() { return user_id; }
 void set_password(string p) { password = p; }
 string get_password() { return password; }
 string query_role() { return role; }
 string query_full_id() {
     if (full_id && full_id != "") return full_id;
-    return id + "@" + FS_MUDLIB_ID;
+    return user_id + "@" + FS_MUDLIB_ID;
 }
 void set_full_id(string fid) { full_id = fid; }
 void set_role(string r) {
@@ -450,7 +450,7 @@ void revive() {
     save();
 }
 
-string query_save_file() { return "/data/user/" + id; }
+string query_save_file() { return "/data/user/" + user_id; }
 
 int save() {
 	if (query_retired()) return 0;

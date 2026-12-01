@@ -329,6 +329,13 @@ func (d *Driver) registerPersistenceEfuns(obj *object.LPCObject) {
 			}
 
 			for k, v := range loadedData {
+				// 函式不存檔；存檔裡的同名鍵（例如舊版的變數）不可蓋掉函式
+				if cur, ok := obj.Vars.Get(k); ok {
+					switch cur.(type) {
+					case *object.Function, *object.Builtin:
+						continue
+					}
+				}
 				obj.Vars.Set(k, goToLPCValue(v))
 			}
 			return &object.Integer{Value: 1}

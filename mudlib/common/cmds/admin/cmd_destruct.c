@@ -28,6 +28,10 @@ int main(object me, string verb, string arg) {
             write("$HIR$你不能銷毀你自己！\n$NOR$");
             return 1;
         }
+        if (userp(ob)) {
+            write("$HIR$不能銷毀玩家角色。\n$NOR$");
+            return 1;
+        }
         write("$HIW$正在銷毀物件：$NOR$" + name + " (" + object_name(ob) + ")\n");
         destruct(ob);
         write("$HIG$銷毀成功。\n$NOR$");

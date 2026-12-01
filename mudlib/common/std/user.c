@@ -9,7 +9,7 @@ inherit "/std/combat.c";
 inherit "/std/retire.c";
 
 // ── 屬性宣告 ────────────────────────────────────────────
-string id;
+string user_id;  // 不可命名為 id：變數會蓋掉 id() 函式，present() 就找不到玩家
 string password;
 string role;         // "player", "wizard", "god"
 string lang;         // 語系設定
@@ -30,7 +30,7 @@ string in_edit;
 
 // ── 存檔路徑 ─────────────────────────────────────────────
 string query_save_file() {
-    return "/data/user/" + id;
+    return "/data/user/" + user_id;
 }
 
 // ── 別名初始化 ─────────────────────────────────────────────
@@ -61,9 +61,9 @@ void create() {
 }
 
 // ── 設定與查詢 ──────────────────────────────────────────
-void set_id(string v)     { id = v; }
-string query_id()         { return id; }
-string get_id()           { return id; }
+void set_id(string v)     { ::set_id(v); user_id = v; }
+string query_id()         { return user_id; }
+string get_id()           { return user_id; }
 void set_password(string v){ password = v; }
 string query_password()   { return password; }
 void set_role(string v)   { role = v; }
@@ -125,16 +125,18 @@ int query_explored(string room_path) {
 
 // ── 存檔 / 讀檔 ─────────────────────────────────────────
 void do_save() {
-    if (!id || id == "" || query_retired()) return;
+    if (!user_id || user_id == "" || query_retired()) return;
     save_object(query_save_file());
 }
 void save() { do_save(); }
 
 int do_restore() {
-    if (!id || id == "") return 0;
+    if (!user_id || user_id == "") return 0;
     string sf = query_save_file();
     if (file_size(sf + ".o") > 0) {
+        string who = user_id;
         restore_object(sf);
+        set_id(who); // 舊存檔的識別字清單是空的
         recalc_stats(); // 裝備物件不存檔，衍生數值要依目前裝備重算
         return 1;
     }

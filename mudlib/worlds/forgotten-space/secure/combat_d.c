@@ -449,6 +449,8 @@ int do_perform(object me, string sid, string target_arg) {
         write("你只能對活物施展招式。\n");
         return 0;
     }
+    // 治療類可以用在玩家身上
+    if (s["type"] != "support" && load_object("/secure/pk_d.c")->refuse_player_attack(me, target)) return 1;
 
     // 5. 扣除對應三柱資源
     if (pool == "kee") me->use_kee(cost);

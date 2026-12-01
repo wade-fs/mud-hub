@@ -35,7 +35,7 @@ int main(object me, string verb, string arg) {
     }
 
     object npc = present(npc_id, here);
-    if (!npc || !living(npc)) {
+    if (!npc || !living(npc) || userp(npc)) {
         write("這裡沒有「" + npc_id + "」這個人可以檢視你的物證。\n");
         return 1;
     }

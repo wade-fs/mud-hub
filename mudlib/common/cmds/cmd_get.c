@@ -29,6 +29,10 @@ int do_get(object me, string arg) {
             write(msg + "\n");
             return 1;
         }
+        if (userp(container)) {
+            write(select_lang(([ "en": "You cannot take things from a player.\n", "zh-TW": "你不能從玩家身上拿東西。\n", "zh-CN": "你不能从玩家身上拿东西。\n" ])));
+            return 1;
+        }
         if (container->query_closed()) {
             write(container->query_short() + " " + _t("is_closed") + "\n");
             return 1;

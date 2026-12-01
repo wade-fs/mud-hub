@@ -127,6 +127,8 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 
 - **`common/cmds/` 的每個指令會出現在所有世界**（`get_dir` 合併兩層），包括由 `_template` 建立與玩家上傳的世界。不需要的世界在 manifest 的 `exclude_cmds` 列出。
 - 指令需要某個系統或角色能力時，實作 `int query_available()`；回傳 0 時 `command_d` 不登記它，`help` 也不列出（例如沒有 `/secure/skill_d.c` 的世界沒有 `learn`）。同一個指令詞仍可由其他可用的指令提供。多個指令登記同一個指令詞時，`command_d` 依檔名順序掃描 `/cmds/` 再掃描 `/cmds/admin/`，**後掃到的生效**。
+- 全域變數不可與函式同名（包括繼承來的函式）：變數會蓋掉函式。例如角色檔宣告 `string id;` 會讓 `present()` 找不到玩家，帳號請用 `user_id`。`restore_object` 不會以存檔內容覆蓋函式。
+- 目前不開放攻擊玩家。世界裡會傷害目標的指令或招式，要在扣資源前呼叫 `load_object("/secure/pk_d.c")->refuse_player_attack(me, target)`，回傳 1 就停止；治療類不受限。
 - 角色檔（`std/user.c`）覆寫 `common` 版本時，要 `inherit "/std/retire.c"`，並在存檔函式裡於 `query_retired()` 為真時直接返回；否則 `suicide` 不能使用，或退場的舊角色會被寫回存檔。
 - `common` 的指令需要世界目錄配置時，由世界在 `include/config.h` 定義，`common` 用 `#ifndef` 提供預設值。例如巫師不需另外授權就能 `clone` 的目錄是 `WIZARD_CLONE_PATHS`（預設對應 `_template` 的配置）。
 - 指令詞可以有各語言的版本：指令實作 `mapping query_localized_verbs()`，回傳 `([ 原指令詞: ([ 語言: 詞 ]) ])`。任何語言的詞都能輸入，`main()` 收到的是原指令詞；指令清單與 `help` 只列玩家語言的詞。
