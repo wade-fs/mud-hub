@@ -1,0 +1,21 @@
+{
+  "manifest_version": 1,
+  "world_id": "fantasy-space",
+  "version": "0.1.0",
+  "requires": { "driver_api": 1 },
+  "name": "狂想空間-新開放",
+  "name_en": "Fantasy Space",
+  "rating": "general",
+  "engine": {
+    "master": "/adm/obj/master.c",
+    "simul_efun": "/adm/obj/simul_efun.c",
+    "global_include": "globals.h",
+    "strip_modifiers": true,
+    "heartbeat_ms": 2000,
+    "cleanup_minutes": 15,
+    "no_common": true
+  },
+  "features": {
+    "platform_auth": false
+  }
+}
