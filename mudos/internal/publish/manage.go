@@ -4,6 +4,7 @@ package publish
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -23,9 +24,8 @@ const (
 type Usage struct {
 	Total int `json:"total"`
 	Used  int `json:"used"`
-	// PerAccount 為 0 表示該帳號不受單一帳號上限限制
-	PerAccount int `json:"per_account"`
-	Owned      int `json:"owned"`
+	// PerAuthor 為 0 表示這個請求者併入時不受單一作者上限限制
+	PerAuthor int `json:"per_author"`
 }
 
 // Usage 回傳 account 看到的名額使用情形
@@ -34,19 +34,14 @@ func (m *Manager) Usage(account Account) (Usage, error) {
 	if err != nil {
 		return Usage{}, err
 	}
-	u := Usage{Total: m.cfg.Limits.Total, Used: len(entries), PerAccount: m.cfg.Limits.PerAccount}
+	u := Usage{Total: m.cfg.Limits.Total, Used: len(entries), PerAuthor: m.cfg.Limits.PerAuthor}
 	if account.Admin {
-		u.PerAccount = 0
-	}
-	for _, e := range entries {
-		if e.OwnerID == account.ID {
-			u.Owned++
-		}
+		u.PerAuthor = 0
 	}
 	return u, nil
 }
 
-// All 回傳所有上傳世界，供管理者使用
+// All 回傳所有上傳世界。送出前依對象移除只給管理者看的欄位
 func (m *Manager) All() ([]World, error) {
 	entries, err := m.store.Entries()
 	if err != nil {
@@ -115,7 +110,7 @@ func (m *Manager) TakeDown(admin Account, worldID, reason string) (string, error
 	if err := m.store.Put(e); err != nil {
 		return "", fmt.Errorf("無法寫入世界清單: %w", err)
 	}
-	log.Printf("⛔ 管理者 %s 下架世界 %s（擁有者 %s）：%s", admin.Name, worldID, e.OwnerName, reason)
+	log.Printf("⛔ 管理者 %s 下架世界 %s（作者 %s）：%s", admin.Name, worldID, e.Author, reason)
 	if !m.describe(e).Running {
 		return "已下架", nil
 	}
@@ -145,7 +140,7 @@ func (m *Manager) Restore(admin Account, worldID string) (string, error) {
 	}
 	log.Printf("♻️ 管理者 %s 解除世界 %s 的下架", admin.Name, worldID)
 	if e.Disabled {
-		return "已解除下架。世界先前無法啟動而停用，擁有者重新發佈後才會啟動", nil
+		return fmt.Sprintf("已解除下架。世界原本就是停用狀態（%s），更新後才會啟動", e.DisabledReason), nil
 	}
 	if slices.Contains(m.cfg.Gateway.DisabledWorlds, worldID) {
 		return "已解除下架。伺服器設定停用了這個世界，未啟動", nil
@@ -155,8 +150,8 @@ func (m *Manager) Restore(admin Account, worldID string) (string, error) {
 	}
 	if err := m.run(e); err != nil {
 		failure := m.startFailure(e, err)
-		// 停用而非維持下架：讓擁有者能發佈修正版
-		if disableErr := m.store.Disable(worldID, "恢復上架時無法啟動"); disableErr != nil {
+		// 停用而非維持下架：讓儲存庫推送修正版後能更新
+		if disableErr := errors.Join(m.store.MarkFailed(worldID, e.Commit), m.store.Disable(worldID, "恢復上架時無法啟動")); disableErr != nil {
 			log.Printf("❌ 無法停用世界 %s: %v", worldID, disableErr)
 		}
 		return "已解除下架，但世界無法啟動，已停用。" + failure.Error(), nil

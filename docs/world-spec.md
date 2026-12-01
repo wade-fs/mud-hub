@@ -13,6 +13,7 @@
 | `mudlib_id` | 選填 | 預設同 `world_id`。`^[a-z0-9][a-z0-9._-]{0,63}$` |
 | `version` | 必填 | `MAJOR.MINOR.PATCH`。目前只顯示於 `/api/worlds`，不做版本比較 |
 | `requires.driver_api` | 選填 | 世界所需的最低 Driver API。大於 `driver.APIVersion` 則拒絕載入（舊版格式同樣檢查） |
+| `publish` | 選填 | 同意併入的伺服器主機名稱，例如 `mud.1li.tw`。上傳世界必須有；內建世界不需要（見 `world-publishing.md`） |
 | `source.world_id` / `repository` / `commit` | 選填 | 衍生世界的來源，由 `worldctl` 寫入（見 `repository.md`）。Gateway 僅解析保存；不由 `/api/worlds` 公開 |
 | `name`、`name_en`、`description`、`rating` | 選填 | `/api/worlds` 輸出 |
 | `features` | 選填 | 物件，值可為任意 JSON。Gateway 只解讀 `platform_auth: true`（支援平台帳號，見 `platform-accounts.md`）；網頁用部分鍵控制面板（見下方） |
@@ -25,10 +26,10 @@
 
 多世界模式下，不合格的世界會被略過；單一世界模式（`cmd/fsmud`）下伺服器不啟動。沒有 `manifest.json` 的 mudlib 在單一世界模式照舊可用。
 
-**新增世界**：執行 `python3 mudlib/tools/new_world.py`，缺少的值會逐一提問，建立前顯示摘要供確認與修改。也可用參數提供：`<world_id> --name <名稱> [--publisher <帳號>] [--host <主機>] [--dir <位置>]`；`-y` 或非終端機執行時不提問。
+**新增世界**：執行 `python3 mudlib/tools/new_world.py`，缺少的值會逐一提問，建立前顯示摘要供確認與修改。建立時不需要任何帳號。也可用參數提供：`<world_id> --name <名稱> [--builtin | --publish] [--host <主機>] [--dir <位置>]`；`-y` 或非終端機執行時不提問，此時沒有 `--publish` 也沒有指定本儲存庫外的位置，就建立內建世界。
 
-- 沒有發佈帳號是**內建世界**：建立在 `mudlib/worlds/<world_id>/`，之後執行 `make test-worlds`。不需修改 Gateway 程式、建置設定或 CI。
-- 給了發佈帳號是**上傳世界**：`manifest.json` 加入 `publisher`，預設建立在本儲存庫之外，內容放到自己的 git 儲存庫發佈（見 `world-publishing.md`）。
+- **自己的世界**（終端機提問的預設）：建立在本儲存庫之外，放到自己的 GitHub 儲存庫。選擇同意併入時，`manifest.json` 加入 `"publish": "<主機>"`；也可以之後再加（見 `world-publishing.md`）。
+- **內建世界**：建立在 `mudlib/worlds/<world_id>/`，之後執行 `make test-worlds`。不需修改 Gateway 程式、建置設定或 CI。
 
 `mudlib/worlds/` 下不以 `_`、`.` 開頭的目錄**整個打包**進正式映像與發行檔，只放世界運作需要的檔案（給玩家在遊戲內閱讀的文字也算）。小說原稿等素材放在本儲存庫以外。未完成的世界不要放在這裡提交或部署。
 

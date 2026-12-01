@@ -1,6 +1,7 @@
-// Package publish 在伺服器執行中發佈、更新與下架玩家上傳的世界。
+// Package publish 在伺服器執行中併入、更新與下架玩家上傳的世界。
 //
-// 同一時間只處理一個發佈。更新時先卸載舊版再啟動新版（兩個 Driver 不可共用資料目錄）；
+// 世界的作者是 GitHub 儲存庫擁有者，能否併入由儲存庫決定；提交請求的平台帳號不代表任何身分。
+// 同一時間只處理一個併入或更新。更新時先卸載舊版再啟動新版（兩個 Driver 不可共用資料目錄）；
 // 新版啟動失敗就重新載入舊版。規則見 docs/world-publishing.md。
 package publish
 
@@ -44,31 +45,32 @@ type Config struct {
 }
 
 // Limits 是上傳世界的數量上限。停用與下架的世界仍佔磁碟與 ID，因此一併計入。
+// 這是世界的數量，不限制玩家人數。
 type Limits struct {
 	// Total 是全伺服器上限
 	Total int
-	// PerAccount 是單一帳號上限；管理者不受此限
-	PerAccount int
+	// PerAuthor 是同一個 GitHub 儲存庫擁有者的上限；由管理者併入時不受此限
+	PerAuthor int
 }
 
 // 預設值依 1 GiB 的資料磁碟估算：每個世界最多保留兩個 50 MB 的版本，另需存檔與保留空間
 const (
-	DefaultMaxWorlds           = 5
-	DefaultMaxWorldsPerAccount = 1
+	DefaultMaxWorlds          = 5
+	DefaultMaxWorldsPerAuthor = 1
 )
 
-// Account 是發佈者；取自工作階段，不可取自請求內容
+// Account 是提交請求的人；取自工作階段，不可取自請求內容。
+// 它不是世界的作者，也不因併入而擁有世界。
 type Account struct {
 	ID    string
 	Name  string
 	Admin bool
 }
 
-// Request 是一次發佈。第一次提供 URL；更新提供 WorldID（也可再次提供相同的 URL）。
+// Request 是一次併入或更新。併入提供 URL；更新提供 WorldID（也可再次提供相同的 URL）。
 type Request struct {
 	WorldID string `json:"world_id"`
 	URL     string `json:"url"`
-	Ref     string `json:"ref"`
 }
 
 // Result 是成功發佈的結果
@@ -79,7 +81,7 @@ type Result struct {
 	Unchanged bool
 }
 
-// Manager 發佈與更新上傳世界
+// Manager 併入與更新上傳世界
 type Manager struct {
 	cfg   Config
 	store *worldstore.Store
@@ -92,8 +94,8 @@ type Manager struct {
 	mu sync.Mutex
 }
 
-// ErrRejected 表示請求不被接受；訊息可以顯示給發佈者
-var ErrRejected = errors.New("無法發佈")
+// ErrRejected 表示請求不被接受；訊息可以顯示給請求者
+var ErrRejected = errors.New("無法併入或更新")
 
 // unloadTimeout 是更新時等待舊版讓玩家存檔的上限
 const unloadTimeout = signaling.ShutdownTimeout
@@ -109,52 +111,37 @@ func New(cfg Config) (*Manager, error) {
 	if cfg.Limits.Total <= 0 {
 		cfg.Limits.Total = DefaultMaxWorlds
 	}
-	if cfg.Limits.PerAccount <= 0 {
-		cfg.Limits.PerAccount = DefaultMaxWorldsPerAccount
+	if cfg.Limits.PerAuthor <= 0 {
+		cfg.Limits.PerAuthor = DefaultMaxWorldsPerAuthor
 	}
 	return &Manager{cfg: cfg, store: worldstore.New(cfg.Gateway.UploadedDir)}, nil
 }
 
-// World 是上傳者看到的一個世界
+// World 是一個上傳世界的目前狀態
 type World struct {
 	worldstore.Entry
 	Running bool `json:"running"`
-}
-
-// Owned 回傳 accountID 擁有的世界
-func (m *Manager) Owned(accountID string) ([]World, error) {
-	entries, err := m.store.Entries()
-	if err != nil {
-		return nil, err
-	}
-	out := []World{}
-	for _, e := range entries {
-		if e.OwnerID == accountID {
-			out = append(out, m.describe(e))
-		}
-	}
-	return out, nil
 }
 
 func rejected(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrRejected}, args...)...)
 }
 
-// Publish 發佈或更新一個世界。ctx 只限制抓取；開始切換版本後一定會做完。
+// Publish 併入或更新一個世界。ctx 只限制抓取；開始切換版本後一定會做完。
 func (m *Manager) Publish(ctx context.Context, account Account, req Request) (Result, error) {
 	if !m.fetching.TryLock() {
 		return Result{}, repository.ErrBusy
 	}
 	defer m.fetching.Unlock()
 
-	upload := repository.UploadRequest{AccountID: account.ID, AccountName: account.Name, URL: req.URL, Ref: req.Ref}
+	upload := repository.UploadRequest{URL: req.URL}
 	if req.WorldID != "" {
 		e, found, err := m.store.Find(req.WorldID)
 		if err != nil {
 			return Result{}, err
 		}
-		if !found || e.OwnerID != account.ID {
-			return Result{}, rejected("找不到你擁有的世界 %q", req.WorldID)
+		if !found {
+			return Result{}, rejected("找不到上傳世界 %q", req.WorldID)
 		}
 		if e.TakenDown {
 			return Result{}, takenDown(e)
@@ -162,10 +149,14 @@ func (m *Manager) Publish(ctx context.Context, account Account, req Request) (Re
 		if req.URL != "" {
 			return Result{}, rejected("更新使用登記的儲存庫位址，不能更換")
 		}
-		upload.Existing = &repository.Registration{WorldID: e.WorldID, OwnerID: e.OwnerID, URL: e.URL}
+		upload.Existing = &repository.Registration{WorldID: e.WorldID, Author: e.Author, URL: e.URL}
 	}
 
 	candidate, err := m.cfg.Fetcher.Fetch(ctx, upload)
+	var noConsent *repository.ConsentError
+	if errors.As(err, &noConsent) {
+		return Result{}, m.withdraw(noConsent)
+	}
 	if err != nil {
 		return Result{}, err
 	}
@@ -180,20 +171,28 @@ func (m *Manager) Publish(ctx context.Context, account Account, req Request) (Re
 	if err != nil {
 		return Result{}, err
 	}
-	var previous *worldstore.Entry
+	url := candidate.Registration.URL
+	var previous, sameRepo *worldstore.Entry
 	for i := range entries {
 		if entries[i].WorldID == id {
 			previous = &entries[i]
 		}
+		if entries[i].URL == url {
+			sameRepo = &entries[i]
+		}
 	}
 	switch {
-	case req.WorldID != "" && (previous == nil || id != req.WorldID):
-		return Result{}, rejected("找不到你擁有的世界 %q", req.WorldID)
-	case previous == nil:
-	case previous.OwnerID != account.ID || previous.URL != candidate.Registration.URL:
+	case sameRepo != nil && sameRepo.TakenDown: // 改 world_id 也清不掉下架
+		return Result{}, takenDown(*sameRepo)
+	case req.WorldID != "" && (previous == nil || id != req.WorldID || previous.URL != url):
+		return Result{}, rejected("找不到上傳世界 %q", req.WorldID)
+	case sameRepo != nil && sameRepo.WorldID != id:
+		return Result{}, rejected("這個儲存庫併入的世界是 %q，world_id 不能改成 %q", sameRepo.WorldID, id)
+	case previous != nil && previous.URL != url: // 同一個儲存庫才是同一個世界
 		return Result{}, rejected("world_id %q 已被使用", id)
-	case previous.TakenDown: // 同一儲存庫再次發佈就是更新同一個世界
-		return Result{}, takenDown(*previous)
+	}
+	if previous != nil && candidate.Commit == previous.FailedCommit && !account.Admin {
+		return Result{}, rejected("版本 %.8s 先前無法啟動。在預設分支推送新的提交後再更新", candidate.Commit)
 	}
 	if slices.Contains(m.cfg.Gateway.DisabledWorlds, id) {
 		return Result{}, rejected("世界 %q 已被伺服器停用", id)
@@ -203,7 +202,7 @@ func (m *Manager) Publish(ctx context.Context, account Account, req Request) (Re
 		if err := m.checkNewID(id); err != nil {
 			return Result{}, err
 		}
-		if err := m.checkNewWorld(account, candidate.Registration.URL, entries); err != nil {
+		if err := m.checkQuota(account, candidate.Registration.Author, entries); err != nil {
 			return Result{}, err
 		}
 	} else if isRunning && !m.isUploadedRuntime(running) {
@@ -215,11 +214,12 @@ func (m *Manager) Publish(ctx context.Context, account Account, req Request) (Re
 	}
 
 	next := worldstore.Entry{
-		WorldID: id, OwnerID: account.ID, OwnerName: account.Name, URL: candidate.Registration.URL,
+		WorldID: id, Author: candidate.Registration.Author, URL: candidate.Registration.URL,
 		Ref: candidate.Ref, Commit: candidate.Commit,
+		ImportedBy: account.Name, UpdatedBy: account.Name,
 	}
 	if previous != nil {
-		next.URL = previous.URL
+		next.Author, next.URL, next.ImportedBy = previous.Author, previous.URL, previous.ImportedBy
 		next.Previous = previous.Commit
 		if previous.Commit == next.Commit {
 			next.Previous = previous.Previous
@@ -239,7 +239,7 @@ func (m *Manager) Publish(ctx context.Context, account Account, req Request) (Re
 		return Result{}, err
 	}
 	m.prune(next)
-	log.Printf("📦 帳號 %s 發佈世界 %s（%s @ %.8s）", account.Name, id, next.Ref, next.Commit)
+	log.Printf("📦 帳號 %s 併入世界 %s（作者 %s，%s @ %.8s）", account.Name, id, next.Author, next.Ref, next.Commit)
 	return Result{WorldID: id, Commit: next.Commit}, nil
 }
 
@@ -247,25 +247,55 @@ func takenDown(e worldstore.Entry) error {
 	return rejected("世界 %q 已被管理者下架（%s）", e.WorldID, e.TakedownReason)
 }
 
-// checkNewWorld 檢查建立新世界的名額與限制
-func (m *Manager) checkNewWorld(account Account, url string, entries []worldstore.Entry) error {
-	owned := 0
+// checkQuota 檢查併入新世界的名額
+func (m *Manager) checkQuota(account Account, author string, entries []worldstore.Entry) error {
+	ofAuthor := 0
 	for _, e := range entries {
-		// 擋下只改 world_id 就重新上架。複製到另一個儲存庫仍能繞過
-		if e.TakenDown && e.URL == url {
-			return rejected("這個儲存庫的世界 %q 已被管理者下架", e.WorldID)
-		}
-		if e.OwnerID == account.ID {
-			owned++
+		if e.Author == author {
+			ofAuthor++
 		}
 	}
 	if len(entries) >= m.cfg.Limits.Total {
 		return rejected("伺服器的上傳世界名額已滿（上限 %d 個）", m.cfg.Limits.Total)
 	}
-	if !account.Admin && owned >= m.cfg.Limits.PerAccount {
-		return rejected("每個帳號最多 %d 個世界", m.cfg.Limits.PerAccount)
+	if !account.Admin && ofAuthor >= m.cfg.Limits.PerAuthor {
+		return rejected("作者 %s 最多併入 %d 個世界", author, m.cfg.Limits.PerAuthor)
 	}
 	return nil
+}
+
+const (
+	withdrawnReason = "作者已移除上架標記"
+	withdrawnNotice = "這個世界的作者已撤回上架"
+)
+
+// withdraw 處理缺少同意標記的版本。已併入的世界表示儲存庫撤回了同意：停用它。
+// 程式與存檔保留，儲存庫加回標記後再更新即可恢復。回傳要告訴請求者的錯誤。
+func (m *Manager) withdraw(noConsent *repository.ConsentError) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entries, err := m.store.Entries()
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.URL != noConsent.URL || e.TakenDown {
+			continue
+		}
+		e.Disabled, e.DisabledReason = true, withdrawnReason
+		running := m.describe(e).Running
+		if err := m.store.Put(e); err != nil {
+			return fmt.Errorf("無法寫入世界清單: %w", err)
+		}
+		log.Printf("↩️ 世界 %s 的儲存庫已移除上架標記，停用", e.WorldID)
+		if running {
+			if err := m.unloadWithNotice(e.WorldID, withdrawnNotice); err != nil {
+				log.Printf("⚠️ 停用世界 %s: %v", e.WorldID, err)
+			}
+		}
+		return rejected("儲存庫已移除上架標記，世界 %q 已停用。要恢復時加回 \"publish\": %q 再更新", e.WorldID, noConsent.Want)
+	}
+	return noConsent
 }
 
 // checkNewID 確認第一次發佈的 ID 完全沒有使用過
@@ -336,18 +366,27 @@ func (m *Manager) switchTo(previous *worldstore.Entry, next worldstore.Entry, wa
 		err = fmt.Errorf("無法寫入世界清單: %w", err)
 	} else {
 		err = m.startFailure(next, err)
+		if previous != nil {
+			if markErr := m.store.MarkFailed(next.WorldID, next.Commit); markErr != nil {
+				log.Printf("❌ 無法記錄世界 %s 的失敗版本: %v", next.WorldID, markErr)
+			}
+		}
 	}
 
 	if previous == nil {
 		if asideErr := gateway.SetAsideFailedData(m.cfg.Gateway, next.WorldID); asideErr != nil {
-			log.Printf("⚠️ 無法移開首次發佈失敗的資料: %v", asideErr)
+			log.Printf("⚠️ 無法移開首次併入失敗的資料: %v", asideErr)
 		}
 		return err
 	}
 	if !wasRunning {
 		return err
 	}
-	if restoreErr := m.run(*previous); restoreErr != nil {
+	restore := *previous
+	if restore.Disabled {
+		return err
+	}
+	if restoreErr := m.run(restore); restoreErr != nil {
 		log.Printf("❌ 世界 %s 舊版也無法重新啟動: %v", next.WorldID, restoreErr)
 		if disableErr := m.store.Disable(next.WorldID, "更新失敗且舊版無法重新啟動"); disableErr != nil {
 			log.Printf("❌ 無法停用世界 %s: %v", next.WorldID, disableErr)
@@ -391,6 +430,12 @@ func (m *Manager) unload(worldID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), unloadTimeout)
 	defer cancel()
 	return m.cfg.Hub.UnloadWorld(ctx, worldID)
+}
+
+func (m *Manager) unloadWithNotice(worldID, notice string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), unloadTimeout)
+	defer cancel()
+	return m.cfg.Hub.UnloadWorldWithNotice(ctx, worldID, notice)
 }
 
 // prune 只保留目前與上一個版本

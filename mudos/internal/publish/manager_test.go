@@ -39,7 +39,9 @@ func writeFiles(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-// release 是假儲存庫中某個分支指向的內容
+const testHost = "mud.example.com"
+
+// release 是假儲存庫預設分支指向的內容
 type release struct {
 	commit string
 	files  map[string]string
@@ -50,7 +52,7 @@ func commit(c byte) string { return strings.Repeat(string(c), 40) }
 // world 產生一個回應中帶版本號的世界；"set X" 會存檔
 func world(id, version string, c byte) release {
 	return release{commit: commit(c), files: map[string]string{
-		"manifest.json": fmt.Sprintf(`{"manifest_version":1,"world_id":%q,"version":"1.0.0","name":%q}`, id, id+" "+version),
+		"manifest.json": fmt.Sprintf(`{"manifest_version":1,"world_id":%q,"version":"1.0.0","name":%q,"publish":%q}`, id, id+" "+version, testHost),
 		"std/player.c": `
 void logon() { write("LOGON:` + version + `"); }
 int process_input(string cmd) {
@@ -75,15 +77,16 @@ type fakeFetcher struct {
 	staging string
 
 	mu       sync.Mutex
-	releases map[string]release // "url ref"
+	releases map[string]release // 位址 → 預設分支
 	block    chan struct{}      // 非 nil 時抓取會等它關閉
 	started  chan struct{}
 }
 
-func (f *fakeFetcher) publish(url, ref string, r release) {
+// publish 讓位址的預設分支指向 r
+func (f *fakeFetcher) publish(url string, r release) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.releases[url+" "+ref] = r
+	f.releases[url] = r
 }
 
 func (f *fakeFetcher) Fetch(_ context.Context, req repository.UploadRequest) (*repository.Candidate, error) {
@@ -92,7 +95,7 @@ func (f *fakeFetcher) Fetch(_ context.Context, req repository.UploadRequest) (*r
 		url = req.Existing.URL
 	}
 	f.mu.Lock()
-	r, ok := f.releases[url+" "+req.Ref]
+	r, ok := f.releases[url]
 	block, started := f.block, f.started
 	f.mu.Unlock()
 	if started != nil {
@@ -102,7 +105,7 @@ func (f *fakeFetcher) Fetch(_ context.Context, req repository.UploadRequest) (*r
 		<-block
 	}
 	if !ok {
-		return nil, fmt.Errorf("%w: 找不到分支或標籤", repository.ErrRules)
+		return nil, fmt.Errorf("%w: 找不到儲存庫", repository.ErrRules)
 	}
 	if err := os.MkdirAll(f.staging, 0o755); err != nil {
 		return nil, err
@@ -116,9 +119,13 @@ func (f *fakeFetcher) Fetch(_ context.Context, req repository.UploadRequest) (*r
 	if err != nil {
 		return nil, err
 	}
+	if m.Publish != testHost {
+		_ = os.RemoveAll(dir)
+		return nil, &repository.ConsentError{URL: url, Want: testHost, Found: m.Publish}
+	}
 	return &repository.Candidate{
-		Registration: repository.Registration{WorldID: m.WorldID, OwnerID: req.AccountID, URL: url},
-		Ref:          "refs/heads/" + req.Ref, Commit: r.commit, Manifest: m, Dir: dir,
+		Registration: repository.Registration{WorldID: m.WorldID, Author: authorOf(url), URL: url},
+		Ref:          "refs/heads/main", Commit: r.commit, Manifest: m, Dir: dir,
 	}, nil
 }
 
@@ -201,7 +208,12 @@ func (e *env) start() {
 var alice = Account{ID: "id-alice", Name: "alice"}
 var bob = Account{ID: "id-bob", Name: "bob"}
 
-const repoURL = "https://example.com/w.git"
+const repoURL = "https://github.com/writer/w"
+
+// authorOf 取網址中的儲存庫擁有者（正式環境由 repository 套件決定）
+func authorOf(url string) string {
+	return strings.Split(strings.TrimPrefix(url, "https://github.com/"), "/")[0]
+}
 
 func (e *env) publish(a Account, req Request) (Result, error) {
 	return e.manager.Publish(context.Background(), a, req)
@@ -291,10 +303,10 @@ func (p *player) cmd(text, want string) {
 
 func TestFirstPublishIsPlayableWithoutRestart(t *testing.T) {
 	e := newEnv(t)
-	e.fetch.publish(repoURL, "main", world("gamma", "v1", 'a'))
+	e.fetch.publish(repoURL, world("gamma", "v1", 'a'))
 	lobby := e.connect()
 	lobby.expect("lobby")
-	res := e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+	res := e.mustPublish(alice, Request{URL: repoURL})
 	if res.WorldID != "gamma" || res.Commit != commit('a') || res.Unchanged {
 		t.Fatalf("result %+v", res)
 	}
@@ -304,22 +316,18 @@ func TestFirstPublishIsPlayableWithoutRestart(t *testing.T) {
 		t.Error("services not wired before the world became reachable")
 	}
 	entry, ok := e.entry("gamma")
-	if !ok || entry.OwnerID != "id-alice" || entry.URL != repoURL || entry.Commit != commit('a') || entry.Previous != "" {
+	if !ok || entry.Author != "writer" || entry.ImportedBy != "alice" || entry.URL != repoURL || entry.Commit != commit('a') || entry.Previous != "" {
 		t.Errorf("entry %+v", entry)
 	}
-	owned, err := e.manager.Owned("id-alice")
-	if err != nil || len(owned) != 1 || !owned[0].Running {
-		t.Errorf("owned %+v %v", owned, err)
-	}
-	if other, _ := e.manager.Owned("id-bob"); len(other) != 0 {
-		t.Errorf("bob sees %+v", other)
+	if all, err := e.manager.All(); err != nil || len(all) != 1 || !all[0].Running {
+		t.Errorf("worlds %+v %v", all, err)
 	}
 }
 
 func TestUpdateKeepsSavesAndDoesNotDisturbOtherWorlds(t *testing.T) {
 	e := newEnv(t)
-	e.fetch.publish(repoURL, "main", world("gamma", "v1", 'a'))
-	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+	e.fetch.publish(repoURL, world("gamma", "v1", 'a'))
+	e.mustPublish(alice, Request{URL: repoURL})
 	inGamma, inAlpha := e.connect(), e.connect()
 	inGamma.enter("gamma", "LOGON:v1")
 	inAlpha.enter("alpha", "LOGON:builtin")
@@ -333,7 +341,7 @@ mixed valid_write(string path, object user, string func) { return 1; }
 object connect(string lang) { return clone_object("/std/player.c"); }
 void create() { int i, j, n; for (i = 0; i < 700; i++) { for (j = 0; j < 700; j++) { n = n + 1; } } }
 `
-	e.fetch.publish(repoURL, "main", slow)
+	e.fetch.publish(repoURL, slow)
 	var answered atomic.Int64
 	stop := make(chan struct{})
 	busy := make(chan error, 1)
@@ -374,7 +382,7 @@ void create() { int i, j, n; for (i = 0; i < 700; i++) { for (j = 0; j < 700; j+
 		}
 	}
 	before, began := answered.Load(), time.Now()
-	e.mustPublish(alice, Request{WorldID: "gamma", Ref: "main"})
+	e.mustPublish(alice, Request{WorldID: "gamma"})
 	during, took := answered.Load()-before, time.Since(began)
 	t.Logf("switch took %s; the other world answered %d commands meanwhile", took, during)
 	if during < 5 {
@@ -392,8 +400,8 @@ void create() { int i, j, n; for (i = 0; i < 700; i++) { for (j = 0; j < 700; j+
 	inGamma.enter("gamma", "LOGON:v2")
 	inGamma.cmd("look", "v2:treasure")
 
-	e.fetch.publish(repoURL, "main", world("gamma", "v3", 'c'))
-	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"}) // 同一儲存庫不指定 world_id 也是更新
+	e.fetch.publish(repoURL, world("gamma", "v3", 'c'))
+	e.mustPublish(alice, Request{URL: repoURL}) // 同一儲存庫不指定 world_id 也是更新
 	if got := e.versions("gamma"); got != "b,c" {
 		t.Errorf("versions = %s, want b,c", got)
 	}
@@ -415,19 +423,24 @@ void create() { int i, j, n; for (i = 0; i < 700; i++) { for (j = 0; j < 700; j+
 
 func TestBrokenVersionRestoresThePreviousOne(t *testing.T) {
 	e := newEnv(t)
-	e.fetch.publish(repoURL, "main", world("gamma", "v1", 'a'))
-	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+	e.fetch.publish(repoURL, world("gamma", "v1", 'a'))
+	e.mustPublish(alice, Request{URL: repoURL})
 	before, _ := e.entry("gamma")
 
-	e.fetch.publish(repoURL, "main", broken("gamma", 'b'))
-	_, err := e.publish(alice, Request{WorldID: "gamma", Ref: "main"})
+	e.fetch.publish(repoURL, broken("gamma", 'b'))
+	_, err := e.publish(alice, Request{WorldID: "gamma"})
 	if !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), "已退回上一版") {
 		t.Fatalf("err = %v", err)
 	}
 	if strings.Contains(err.Error(), e.cfg.DataDir) {
 		t.Errorf("server path leaked: %v", err)
 	}
-	if after, _ := e.entry("gamma"); after != before {
+	// 除了記下失敗的版本，登記不變
+	after, _ := e.entry("gamma")
+	if after.FailedCommit != commit('b') {
+		t.Errorf("failed commit = %q", after.FailedCommit)
+	}
+	if after.FailedCommit = ""; after != before {
 		t.Errorf("registry changed: %+v", after)
 	}
 	if got := e.versions("gamma"); got != "a" {
@@ -439,8 +452,8 @@ func TestBrokenVersionRestoresThePreviousOne(t *testing.T) {
 
 func TestFailedFirstPublishCanBeRetried(t *testing.T) {
 	e := newEnv(t)
-	e.fetch.publish(repoURL, "main", broken("gamma", 'a'))
-	if _, err := e.publish(alice, Request{URL: repoURL, Ref: "main"}); !errors.Is(err, ErrRejected) {
+	e.fetch.publish(repoURL, broken("gamma", 'a'))
+	if _, err := e.publish(alice, Request{URL: repoURL}); !errors.Is(err, ErrRejected) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, ok := e.entry("gamma"); ok {
@@ -452,15 +465,15 @@ func TestFailedFirstPublishCanBeRetried(t *testing.T) {
 	if got := e.versions("gamma"); got != "" {
 		t.Errorf("versions left: %s", got)
 	}
-	e.fetch.publish(repoURL, "main", world("gamma", "fixed", 'b'))
-	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+	e.fetch.publish(repoURL, world("gamma", "fixed", 'b'))
+	e.mustPublish(alice, Request{URL: repoURL})
 	e.connect().enter("gamma", "LOGON:fixed")
 }
 
 func TestPublishRejections(t *testing.T) {
 	e := newEnv(t)
-	e.fetch.publish(repoURL, "main", world("gamma", "v1", 'a'))
-	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+	e.fetch.publish(repoURL, world("gamma", "v1", 'a'))
+	e.mustPublish(alice, Request{URL: repoURL})
 
 	refuse := func(name string, a Account, req Request) {
 		t.Helper()
@@ -469,13 +482,12 @@ func TestPublishRejections(t *testing.T) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	refuse("update by non-owner", bob, Request{WorldID: "gamma", Ref: "main"})
-	refuse("update of unknown world", alice, Request{WorldID: "nothing", Ref: "main"})
-	refuse("update with a new URL", alice, Request{WorldID: "gamma", URL: "https://example.com/other.git", Ref: "main"})
-	e.fetch.publish("https://example.com/fork.git", "main", world("gamma", "fork", 'f'))
-	refuse("another owner, taken id", bob, Request{URL: "https://example.com/fork.git", Ref: "main"})
-	refuse("same owner, different repository", alice, Request{URL: "https://example.com/fork.git", Ref: "main"})
-	e.fetch.publish(repoURL, "main", world("renamed", "v2", 'b'))
+	refuse("update of unknown world", alice, Request{WorldID: "nothing"})
+	refuse("update with a new URL", alice, Request{WorldID: "gamma", URL: "https://github.com/writer/other"})
+	e.fetch.publish("https://github.com/forker/fork", world("gamma", "fork", 'f'))
+	refuse("another author, taken id", bob, Request{URL: "https://github.com/forker/fork"})
+	refuse("same submitter, different repository", alice, Request{URL: "https://github.com/forker/fork"})
+	e.fetch.publish(repoURL, world("renamed", "v2", 'b'))
 
 	writeFiles(t, e.cfg.DataDir, map[string]string{
 		"olddata/system.o":     "x",
@@ -494,9 +506,9 @@ func TestPublishRejections(t *testing.T) {
 	}
 	e.manager.cfg.Gateway.DisabledWorlds = []string{"blocked"}
 	for _, id := range []string{"alpha", "broken", "platform", "worlds", "olddata", "renamedfrom", "bound", "blocked"} {
-		url := "https://example.com/" + id + ".git"
-		e.fetch.publish(url, "main", world(id, "x", 'd'))
-		refuse("taken id "+id, bob, Request{URL: url, Ref: "main"})
+		url := "https://github.com/author-" + id + "/w"
+		e.fetch.publish(url, world(id, "x", 'd'))
+		refuse("taken id "+id, bob, Request{URL: url})
 		if _, ok := e.entry(id); ok {
 			t.Errorf("%s was registered", id)
 		}
@@ -504,24 +516,24 @@ func TestPublishRejections(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(e.cfg.DataDir, "olddata", "system.o")); err != nil || string(data) != "x" {
 		t.Errorf("existing data touched: %q %v", data, err)
 	}
-	if entry, _ := e.entry("gamma"); entry.OwnerID != "id-alice" || entry.Commit != commit('a') {
+	if entry, _ := e.entry("gamma"); entry.Author != "writer" || entry.ImportedBy != "alice" || entry.Commit != commit('a') {
 		t.Errorf("gamma changed: %+v", entry)
 	}
 }
 
 func TestConcurrentFirstPublishHasOneWinner(t *testing.T) {
 	e := newEnv(t)
-	e.fetch.publish("https://example.com/a.git", "main", world("same", "a", 'a'))
-	e.fetch.publish("https://example.com/b.git", "main", world("same", "b", 'b'))
+	e.fetch.publish("https://github.com/aaa/a", world("same", "a", 'a'))
+	e.fetch.publish("https://github.com/bbb/b", world("same", "b", 'b'))
 	e.fetch.block, e.fetch.started = make(chan struct{}), make(chan struct{}, 2)
 
 	first := make(chan error, 1)
 	go func() {
-		_, err := e.publish(alice, Request{URL: "https://example.com/a.git", Ref: "main"})
+		_, err := e.publish(alice, Request{URL: "https://github.com/aaa/a"})
 		first <- err
 	}()
 	<-e.fetch.started
-	_, second := e.publish(bob, Request{URL: "https://example.com/b.git", Ref: "main"})
+	_, second := e.publish(bob, Request{URL: "https://github.com/bbb/b"})
 	close(e.fetch.block)
 	if err := <-first; err != nil {
 		t.Fatal(err)
@@ -529,21 +541,21 @@ func TestConcurrentFirstPublishHasOneWinner(t *testing.T) {
 	if !errors.Is(second, repository.ErrBusy) {
 		t.Errorf("second = %v", second)
 	}
-	if _, err := e.publish(bob, Request{URL: "https://example.com/b.git", Ref: "main"}); !errors.Is(err, ErrRejected) {
+	if _, err := e.publish(bob, Request{URL: "https://github.com/bbb/b"}); !errors.Is(err, ErrRejected) {
 		t.Errorf("retry = %v", err)
 	}
-	if entry, _ := e.entry("same"); entry.OwnerID != "id-alice" {
+	if entry, _ := e.entry("same"); entry.Author != "aaa" {
 		t.Errorf("entry %+v", entry)
 	}
 }
 
 func TestSameCommitAndReenabling(t *testing.T) {
 	e := newEnv(t)
-	e.fetch.publish(repoURL, "main", world("gamma", "v1", 'a'))
-	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+	e.fetch.publish(repoURL, world("gamma", "v1", 'a'))
+	e.mustPublish(alice, Request{URL: repoURL})
 	p := e.connect()
 	p.enter("gamma", "LOGON:v1")
-	if res := e.mustPublish(alice, Request{WorldID: "gamma", Ref: "main"}); !res.Unchanged {
+	if res := e.mustPublish(alice, Request{WorldID: "gamma"}); !res.Unchanged {
 		t.Errorf("result %+v", res)
 	}
 	p.cmd("still here", "v1:") // 版本未變時不踢玩家
@@ -552,7 +564,7 @@ func TestSameCommitAndReenabling(t *testing.T) {
 	if err := store.Disable("gamma", "test"); err != nil {
 		t.Fatal(err)
 	}
-	if res := e.mustPublish(alice, Request{WorldID: "gamma", Ref: "main"}); res.Unchanged {
+	if res := e.mustPublish(alice, Request{WorldID: "gamma"}); res.Unchanged {
 		t.Errorf("disabled world must be started again: %+v", res)
 	}
 	if entry, _ := e.entry("gamma"); entry.Disabled || entry.DisabledReason != "" {
@@ -576,8 +588,8 @@ int process_input(string cmd) {
 }
 void net_dead() { destruct(this_object()); }
 `
-	e.fetch.publish(repoURL, "main", r)
-	e.mustPublish(alice, Request{URL: repoURL, Ref: "main"})
+	e.fetch.publish(repoURL, r)
+	e.mustPublish(alice, Request{URL: repoURL})
 
 	check := func() {
 		t.Helper()

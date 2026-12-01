@@ -42,9 +42,9 @@ func run() error {
 	uploadedDir := flag.String("uploaded-worlds", "", "directory of uploaded worlds, e.g. <data>/worlds; empty (default) loads none")
 	disabled := flag.String("disable-worlds", "", "comma separated world IDs that must not be loaded")
 	worldUploads := flag.String("world-uploads", "off", "who may publish worlds: off, admins or all")
-	publicHost := flag.String("public-host", "", "public host name of this server; required for -world-uploads (manifest publisher is <account>@<host>)")
+	publicHost := flag.String("public-host", "", "public host name of this server; required for -world-uploads (a world repository opts in with its manifest publish field set to this)")
 	maxWorlds := flag.Int("max-uploaded-worlds", publish.DefaultMaxWorlds, "maximum number of uploaded worlds on this server")
-	maxPerAccount := flag.Int("max-worlds-per-account", publish.DefaultMaxWorldsPerAccount, "maximum uploaded worlds per account; admins are exempt")
+	maxPerAuthor := flag.Int("max-worlds-per-author", publish.DefaultMaxWorldsPerAuthor, "maximum uploaded worlds per GitHub repository owner; imports by admins are exempt")
 	flag.Parse()
 
 	uploadMode, err := publish.ParseMode(*worldUploads)
@@ -54,8 +54,8 @@ func run() error {
 	if err := publish.CheckSettings(uploadMode, *publicHost, *uploadedDir, authOptions.Enabled); err != nil {
 		return err
 	}
-	if *maxWorlds < 1 || *maxPerAccount < 1 {
-		return fmt.Errorf("-max-uploaded-worlds 與 -max-worlds-per-account 至少為 1；要停止上傳請用 -world-uploads off")
+	if *maxWorlds < 1 || *maxPerAuthor < 1 {
+		return fmt.Errorf("-max-uploaded-worlds 與 -max-worlds-per-author 至少為 1；要停止上傳請用 -world-uploads off")
 	}
 	if uploadMode != publish.ModeOff {
 		if _, err := exec.LookPath("git"); err != nil {
@@ -123,13 +123,13 @@ func run() error {
 	// 關閉上傳時，已上傳的世界仍會載入，管理者仍需要下架功能
 	if *uploadedDir != "" && authOptions.Enabled {
 		api, err := publishAPI(gatewayConfig, reg, hub, uploadMode, *publicHost,
-			publish.Limits{Total: *maxWorlds, PerAccount: *maxPerAccount}, auth, fed)
+			publish.Limits{Total: *maxWorlds, PerAuthor: *maxPerAuthor}, auth, fed)
 		if err != nil {
 			return fmt.Errorf("無法啟動世界發佈: %w", err)
 		}
 		api.Register(mux)
 		if uploadMode != publish.ModeOff {
-			log.Printf("📦 世界發佈已啟用（%s，公開主機名稱 %s）。上傳的世界沒有沙盒", uploadMode, *publicHost)
+			log.Printf("📦 世界併入已啟用（%s，公開主機名稱 %s）。上傳的世界沒有沙盒", uploadMode, *publicHost)
 		}
 	}
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {

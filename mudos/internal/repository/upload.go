@@ -1,9 +1,12 @@
 package repository
 
-// 玩家上傳世界的取得與檢查。規則與擁有權設計見 docs/world-publishing.md。
+// 玩家上傳世界的取得與檢查。規則與作者、同意的設計見 docs/world-publishing.md。
 //
 // 這條路徑和 worldctl 分開：worldctl 的位址由主機管理者提供，可使用主機的 Git 認證；
-// 這裡的位址與分支名稱來自任何登入的玩家，一律視為不可信。
+// 這裡的位址來自任何登入的玩家，儲存庫內容與分支名稱來自遠端，一律視為不可信。
+//
+// 誰貼網址不代表任何身分：作者是 GitHub 儲存庫的擁有者；能否併入由儲存庫的內容決定
+// （manifest 的 publish），只有能修改儲存庫的人能加上或移除。
 // 通過檢查只代表內容的形式合格，世界程式仍然沒有沙盒。
 
 import (
@@ -42,6 +45,7 @@ type UploadPolicy struct {
 	ReserveFree int64
 
 	// 以下只供測試替換
+	host     string
 	port     uint16
 	allowed  func(netip.Addr) bool
 	extraEnv []string
@@ -55,6 +59,7 @@ func DefaultUploadPolicy() UploadPolicy {
 		MaxDownload: total + 5<<20, // 加上通訊協定與 TLS 的額外負擔
 		Timeout:     2 * time.Minute,
 		ReserveFree: 200 << 20,
+		host:        repositoryHost,
 		port:        443,
 		allowed:     publicAddress,
 	}
@@ -63,25 +68,40 @@ func DefaultUploadPolicy() UploadPolicy {
 // reservedWorldIDs 是資料目錄中另有用途的名稱
 var reservedWorldIDs = []string{"platform", "worlds"}
 
-// Registration 是一個上傳世界的登記資料。world_id、擁有者與位址在第一次上傳後固定。
+// repositoryHost 是唯一接受的代管平台：作者由它的網址結構決定
+const repositoryHost = "github.com"
+
+// Registration 是一個上傳世界的登記資料。三者在第一次併入後固定。
 type Registration struct {
 	WorldID string `json:"world_id"`
-	// OwnerID 是平台帳號的穩定 ID（不是可顯示的名稱）
-	OwnerID string `json:"owner_id"`
-	URL     string `json:"url"`
+	// Author 是 GitHub 儲存庫擁有者（取自網址）
+	Author string `json:"author"`
+	// URL 是正規化的儲存庫位址；同一位址就是同一個世界
+	URL string `json:"url"`
 }
 
-// UploadRequest 是一次發佈
+// UploadRequest 是一次併入或更新。版本一律是儲存庫的預設分支，請求者無法指定。
 type UploadRequest struct {
-	AccountID   string
-	AccountName string
-	// URL 只在第一次上傳時提供；更新一律使用登記的位址
+	// URL 只在併入時提供；更新一律使用登記的位址
 	URL string
-	// Ref 是分支或標籤名稱
-	Ref string
-	// Existing 是要更新的世界；nil 表示第一次上傳
+	// Existing 是要更新的世界
 	Existing *Registration
 }
+
+// ErrNoConsent 表示儲存庫沒有（或撤回了）併入本伺服器的標記
+var ErrNoConsent = errors.New("儲存庫沒有同意併入本站")
+
+// ConsentError 是缺少同意標記的錯誤。URL 讓呼叫端能找出已併入的世界。
+type ConsentError struct {
+	URL, Want, Found string
+}
+
+func (e *ConsentError) Error() string {
+	return fmt.Sprintf("%v: %v。manifest.json 要有 \"publish\": %q（目前是 %q）", ErrRules, ErrNoConsent, e.Want, e.Found)
+}
+
+// Unwrap 讓 errors.Is 同時認得 ErrRules 與 ErrNoConsent
+func (e *ConsentError) Unwrap() []error { return []error{ErrRules, ErrNoConsent} }
 
 // Candidate 是已取得並通過檢查、尚未生效的版本
 type Candidate struct {
@@ -136,65 +156,50 @@ func (u *Uploader) Sweep() error {
 	return nil
 }
 
-// PublisherName 是帳號在本伺服器上傳時，manifest 的 publisher 應有的值
-func (u *Uploader) PublisherName(account string) string {
-	return strings.ToLower(account + "@" + u.Host)
-}
+var (
+	// GitHub 的帳號與儲存庫名稱（轉成小寫之後）
+	authorPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,38}$`)
+	repoNamePattern = regexp.MustCompile(`^[a-z0-9._-]{1,100}$`)
+	branchPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
+)
 
-// canonicalUploadURL 只接受不含認證資訊的 https 位址
-func canonicalUploadURL(raw string, port uint16, allowed func(netip.Addr) bool) (string, error) {
-	invalid := func(why string) (string, error) { return "", fmt.Errorf("%w: %s", ErrRules, why) }
+// canonicalRepoURL 只接受 https://github.com/<擁有者>/<儲存庫>，回傳唯一的寫法與擁有者。
+// GitHub 不分大小寫，一律轉成小寫，同一個儲存庫才只會是一個世界。
+func canonicalRepoURL(raw, host string, port uint16) (canonical, author string, err error) {
+	invalid := func(why string) (string, string, error) { return "", "", fmt.Errorf("%w: %s", ErrRules, why) }
+	expected := "只接受 https://" + repositoryHost + "/<帳號>/<儲存庫> 這種網址"
 	if raw == "" || len(raw) > 500 || strings.IndexFunc(raw, func(r rune) bool { return r <= 0x20 || r > 0x7e }) >= 0 {
 		return invalid("儲存庫位址無效")
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.Hostname() == "" {
-		return invalid("只接受 https 位址")
+	if err != nil || u.Scheme != "https" || u.Opaque != "" {
+		return invalid(expected)
 	}
 	if u.User != nil {
 		return invalid("位址中不得含帳號或密碼，只支援公開儲存庫")
 	}
-	// 檢查原始字串：u.Path 是解碼後的結果，%2e%2e 在那裡已經變成 ..
-	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(raw, "%\\") || slices.Contains(strings.Split(u.Path, "/"), "..") {
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(raw, "%\\") {
 		return invalid("位址不得含查詢字串、片段或跳脫字元")
+	}
+	if !strings.EqualFold(u.Hostname(), host) {
+		return invalid(expected)
 	}
 	if p := u.Port(); p != "" && p != strconv.Itoa(int(port)) {
 		return invalid("不支援自訂埠號")
 	}
-	host := strings.ToLower(u.Hostname())
-	if a, err := netip.ParseAddr(host); err == nil {
-		// IP 位址在代理中仍會再檢查；這裡先給出清楚的錯誤
-		if !allowed(a) {
-			return invalid("不允許連線到此位址")
-		}
-	} else if host == "localhost" || strings.HasSuffix(host, ".localhost") || !strings.Contains(host, ".") {
-		return invalid("需要公網主機名稱")
+	parts := strings.Split(strings.ToLower(strings.TrimSuffix(u.Path, "/")), "/")
+	if len(parts) != 3 || parts[0] != "" {
+		return invalid(expected + "（不要附上分支或子目錄的路徑）")
 	}
-	if strings.Contains(u.Host, "[") {
-		host = "[" + host + "]"
+	author, name := parts[1], strings.TrimSuffix(parts[2], ".git")
+	if !authorPattern.MatchString(author) || !repoNamePattern.MatchString(name) || name == "." || name == ".." {
+		return invalid(expected)
 	}
-	if p := u.Port(); p != "" && p != "443" {
-		host += ":" + p
+	authority := strings.ToLower(host)
+	if port != 443 {
+		authority += ":" + strconv.Itoa(int(port))
 	}
-	path := strings.TrimRight(u.Path, "/")
-	if path == "" {
-		return invalid("位址缺少儲存庫路徑")
-	}
-	return "https://" + host + path, nil
-}
-
-var refNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
-var objectIDPattern = regexp.MustCompile(`^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$`)
-
-// checkRefName 只接受分支或標籤的短名稱。完整 ref（例如 refs/pull/…）與 commit 編號一律拒絕：
-// 有些代管平台能經由儲存庫取得他人的 commit，那會讓 publisher 檢查失效。
-func checkRefName(name string) error {
-	if !refNamePattern.MatchString(name) || objectIDPattern.MatchString(name) ||
-		strings.HasPrefix(name, "refs/") || strings.Contains(name, "..") || strings.Contains(name, "//") ||
-		strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") || strings.HasSuffix(name, ".lock") {
-		return fmt.Errorf("%w: 請指定分支或標籤名稱（不接受 commit 編號）", ErrRules)
-	}
-	return nil
+	return "https://" + authority + "/" + author + "/" + name, author, nil
 }
 
 // uploadGit 以隔離的環境執行 git
@@ -262,26 +267,26 @@ func (g *uploadGit) run(ctx context.Context, args ...string) (string, error) {
 	return stdout.String(), nil
 }
 
-// resolveRef 將名稱對應到唯一的分支或標籤
-func (g *uploadGit) resolveRef(ctx context.Context, repo, name string) (string, error) {
-	branch, tag := "refs/heads/"+name, "refs/tags/"+name
-	out, err := g.run(ctx, "ls-remote", "--quiet", "--", repo, branch, tag)
+// defaultBranch 回傳遠端 HEAD 指向的分支。併入與更新只取這個分支：其他分支、標籤與
+// 尚未合併的 PR 都不是儲存庫認定的成果，也不能讓請求者挑選。
+func (g *uploadGit) defaultBranch(ctx context.Context, repo string) (string, error) {
+	out, err := g.run(ctx, "ls-remote", "--quiet", "--symref", "--", repo, "HEAD")
 	if err != nil {
 		return "", err
 	}
-	var found []string
 	for _, line := range strings.Split(out, "\n") {
-		if _, ref, ok := strings.Cut(line, "\t"); ok && (ref == branch || ref == tag) {
-			found = append(found, ref)
+		target, name, ok := strings.Cut(line, "\t")
+		ref, symbolic := strings.CutPrefix(target, "ref: ")
+		if !ok || !symbolic || name != "HEAD" {
+			continue
 		}
+		branch, isBranch := strings.CutPrefix(ref, "refs/heads/")
+		if !isBranch || !branchPattern.MatchString(branch) || strings.Contains(branch, "..") {
+			return "", fmt.Errorf("%w: 不支援這個預設分支名稱 %q", ErrRules, ref)
+		}
+		return ref, nil
 	}
-	switch len(found) {
-	case 0:
-		return "", fmt.Errorf("%w: 找不到分支或標籤 %q", ErrRules, name)
-	case 1:
-		return found[0], nil
-	}
-	return "", fmt.Errorf("%w: %q 同時是分支與標籤，請改名其中一個", ErrRules, name)
+	return "", fmt.Errorf("%w: 儲存庫沒有預設分支（可能是空的）", ErrRules)
 }
 
 // list 讀取 commit 的檔案清單。邊讀邊檢查數量與大小：很小的儲存庫可以展開成
@@ -361,31 +366,23 @@ func (u *Uploader) checkFreeSpace() error {
 	return nil
 }
 
-// Fetch 取得並檢查一個版本。呼叫端必須呼叫回傳值的 Close。
+// Fetch 取得並檢查儲存庫預設分支的最新版本。呼叫端必須呼叫回傳值的 Close。
 //
-// 第一次上傳時，呼叫端在登記前還必須在同一把鎖內確認 world_id 尚未被使用；
+// 第一次併入時，呼叫端在登記前還必須在同一把鎖內確認 world_id 尚未被使用；
 // 這裡只拒絕保留名稱與內建世界。
 func (u *Uploader) Fetch(ctx context.Context, req UploadRequest) (_ *Candidate, err error) {
 	if u.Host == "" {
-		return nil, errors.New("伺服器未設定公開主機名稱，無法上傳世界")
-	}
-	if req.AccountID == "" || req.AccountName == "" {
-		return nil, errors.New("需要登入平台帳號")
+		return nil, errors.New("伺服器未設定公開主機名稱，無法併入世界")
 	}
 	repo := req.URL
 	if prev := req.Existing; prev != nil {
-		if prev.OwnerID != req.AccountID {
-			return nil, fmt.Errorf("%w: 只有擁有者能更新世界 %q", ErrRules, prev.WorldID)
-		}
 		if req.URL != "" {
 			return nil, fmt.Errorf("%w: 更新使用登記的儲存庫位址，不能更換", ErrRules)
 		}
 		repo = prev.URL
 	}
-	if repo, err = canonicalUploadURL(repo, u.Policy.port, u.Policy.allowed); err != nil {
-		return nil, err
-	}
-	if err := checkRefName(req.Ref); err != nil {
+	repo, author, err := canonicalRepoURL(repo, u.Policy.host, u.Policy.port)
+	if err != nil {
 		return nil, err
 	}
 
@@ -433,7 +430,7 @@ func (u *Uploader) Fetch(ctx context.Context, req UploadRequest) (_ *Candidate, 
 		}
 		return err
 	}
-	ref, err := g.resolveRef(ctx, repo, req.Ref)
+	ref, err := g.defaultBranch(ctx, repo)
 	if err != nil {
 		return nil, network(err)
 	}
@@ -450,7 +447,7 @@ func (u *Uploader) Fetch(ctx context.Context, req UploadRequest) (_ *Candidate, 
 	}
 	out, err := g.run(ctx, "--git-dir", gitDir, "rev-parse", "--verify", "--quiet", "FETCH_HEAD^{commit}")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %q 沒有指向 commit", ErrRules, req.Ref)
+		return nil, fmt.Errorf("%w: %q 沒有指向 commit", ErrRules, ref)
 	}
 	snap, err := g.list(ctx, gitDir, strings.TrimSpace(out), u.Policy.Limits)
 	if err != nil {
@@ -471,20 +468,20 @@ func (u *Uploader) Fetch(ctx context.Context, req UploadRequest) (_ *Candidate, 
 	if err != nil {
 		return nil, err
 	}
-	if err := u.checkIdentity(m, req); err != nil {
+	if err := u.checkIdentity(m, repo, req); err != nil {
 		return nil, err
 	}
 	return &Candidate{
-		Registration: Registration{WorldID: m.WorldID, OwnerID: req.AccountID, URL: repo},
+		Registration: Registration{WorldID: m.WorldID, Author: author, URL: repo},
 		Ref:          ref, Commit: snap.commit, Manifest: m, Dir: dir, work: work,
 	}, nil
 }
 
-// checkIdentity 確認這個版本屬於上傳者與要更新的世界
-func (u *Uploader) checkIdentity(m manifest.Manifest, req UploadRequest) error {
-	if want := u.PublisherName(req.AccountName); !strings.EqualFold(m.Publisher, want) {
-		return fmt.Errorf("%w: manifest 的 publisher 必須是 %q，才能證明你能修改這個儲存庫（目前是 %q）",
-			ErrRules, want, m.Publisher)
+// checkIdentity 確認儲存庫同意併入本站，而且這個版本是要更新的世界。
+// 同意標記每次抓取都檢查：儲存庫移除它之後，就不能再更新。
+func (u *Uploader) checkIdentity(m manifest.Manifest, repo string, req UploadRequest) error {
+	if !strings.EqualFold(m.Publish, u.Host) {
+		return &ConsentError{URL: repo, Want: strings.ToLower(u.Host), Found: m.Publish}
 	}
 	if req.Existing != nil {
 		if m.WorldID != req.Existing.WorldID {

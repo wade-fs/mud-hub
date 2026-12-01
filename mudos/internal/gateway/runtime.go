@@ -29,9 +29,9 @@ type WorldInfo struct {
 	I18nOverrides map[string]map[string]string `json:"i18n_overrides,omitempty"`
 	OnlineCount   int                          `json:"online_count"`
 	HasTheme      bool                         `json:"has_theme"`
-	// Uploaded 表示玩家上傳的世界；Publisher 是上傳者的帳號名稱
-	Uploaded  bool   `json:"uploaded,omitempty"`
-	Publisher string `json:"publisher,omitempty"`
+	// Uploaded 表示玩家併入的世界；Author 是它的 GitHub 儲存庫擁有者
+	Uploaded bool   `json:"uploaded,omitempty"`
+	Author   string `json:"author,omitempty"`
 }
 
 // WorldRuntime 抽象單一世界的執行期介面，隔離 Gateway 與底層 Driver 實作
@@ -66,8 +66,8 @@ type DriverRuntime struct {
 	driver   *driver.Driver
 	themeDir string
 
-	uploaded  bool
-	publisher string
+	uploaded bool
+	author   string
 }
 
 // NewDriverRuntime 建立以 Go Driver 執行的世界實例包裝器
@@ -111,7 +111,7 @@ func (r *DriverRuntime) Info() WorldInfo {
 		OnlineCount:   online,
 		HasTheme:      r.themeDir != "",
 		Uploaded:      r.uploaded,
-		Publisher:     r.publisher,
+		Author:        r.author,
 	}
 }
 

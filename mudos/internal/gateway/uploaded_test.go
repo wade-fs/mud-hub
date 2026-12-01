@@ -43,7 +43,7 @@ func (s uploadedSetup) install(t *testing.T, id string, files map[string]string)
 	for name, content := range files {
 		writeFile(t, filepath.Join(dir, name), content)
 	}
-	return worldstore.Entry{WorldID: id, OwnerID: "owner", URL: "https://example.com/w.git", Ref: "refs/heads/main", Commit: testCommit}
+	return worldstore.Entry{WorldID: id, Author: "owner", URL: "https://example.com/w.git", Ref: "refs/heads/main", Commit: testCommit}
 }
 
 func (s uploadedSetup) save(t *testing.T, entries ...worldstore.Entry) {
@@ -233,7 +233,7 @@ func TestInterruptedStartDisablesThatWorld(t *testing.T) {
 		}
 		reg.StopAll()
 	}
-	if e := s.entry(t, "crashy"); !e.Disabled || e.DisabledReason == "" {
+	if e := s.entry(t, "crashy"); !e.Disabled || e.DisabledReason == "" || e.FailedCommit != testCommit {
 		t.Errorf("entry = %+v", e)
 	}
 	if _, _, found, _ := s.store.Starting(); found {
@@ -250,7 +250,7 @@ func TestInterruptedStartOfANewVersionKeepsTheRegisteredOne(t *testing.T) {
 	if got := worldIDs(s.load(t)); got != "alpha,beta,steady" {
 		t.Fatalf("worlds = %s", got)
 	}
-	if e := s.entry(t, "steady"); e.Disabled {
+	if e := s.entry(t, "steady"); e.Disabled || e.FailedCommit != strings.Repeat("f", 40) {
 		t.Errorf("disabled: %+v", e)
 	}
 	if _, _, found, _ := s.store.Starting(); found {

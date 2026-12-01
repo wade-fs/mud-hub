@@ -23,22 +23,27 @@ import (
 const (
 	registryName = "registry.json"
 	markerName   = ".starting"
-	version      = 1
+	version      = 2
 )
 
 // Entry 是一個上傳世界的登記資料
 type Entry struct {
 	WorldID string `json:"world_id"`
-	// OwnerID 是平台帳號的穩定 ID
-	OwnerID string `json:"owner_id"`
-	// OwnerName 是發佈時的帳號名稱，只用於顯示；權限一律以 OwnerID 判斷
-	OwnerName string `json:"owner_name,omitempty"`
-	URL       string `json:"url"`
-	Ref       string `json:"ref"`
+	// Author 是 GitHub 儲存庫擁有者（取自網址），不是提交請求的平台帳號
+	Author string `json:"author"`
+	URL    string `json:"url"`
+	// Ref 是併入時儲存庫的預設分支
+	Ref string `json:"ref"`
+	// ImportedBy、UpdatedBy 是提交請求的平台帳號名稱，只供管理者追查，不代表任何權限
+	ImportedBy string `json:"imported_by,omitempty"`
+	UpdatedBy  string `json:"updated_by,omitempty"`
 	// Commit 是目前使用的版本，同時是版本目錄的名稱
 	Commit string `json:"commit"`
 	// Previous 是上一個版本，保留其目錄供退回
 	Previous string `json:"previous,omitempty"`
+	// FailedCommit 是最近一個無法啟動的版本。任何登入者都能要求更新，
+	// 因此同一個壞版本不可一再重試
+	FailedCommit string `json:"failed_commit,omitempty"`
 	// Disabled 由伺服器在世界無法啟動時設定；成功發佈後清除
 	Disabled       bool   `json:"disabled,omitempty"`
 	DisabledReason string `json:"disabled_reason,omitempty"`
@@ -165,6 +170,21 @@ func (s *Store) Disable(worldID, reason string) error {
 		return nil
 	}
 	return s.Save(entries)
+}
+
+// MarkFailed 記錄一個無法啟動的版本
+func (s *Store) MarkFailed(worldID, commit string) error {
+	entries, err := s.Entries()
+	if err != nil {
+		return err
+	}
+	for i := range entries {
+		if entries[i].WorldID == worldID {
+			entries[i].FailedCommit = commit
+			return s.Save(entries)
+		}
+	}
+	return nil
 }
 
 // Dir 回傳 e 目前版本的目錄。清單內容在組成路徑前先驗證，

@@ -19,8 +19,7 @@ WORLD_ID_PATTERN = r"[a-z0-9][a-z0-9_-]{0,63}"
 MUDLIB_ID_PATTERN = r"[a-z0-9][a-z0-9._-]{0,63}"
 VERSION_PATTERN = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 
-# 上傳世界的規則。帳號格式與保留名稱須與 mudos/internal 一致（有測試比對）。
-ACCOUNT_PATTERN = r"[a-z0-9_]{3,32}"
+# 上傳世界的規則。保留名稱須與 mudos/internal 一致（有測試比對）。
 RESERVED_WORLD_IDS = ("platform", "worlds")
 DEFAULT_PUBLISH_HOST = "mud.1li.tw"
 

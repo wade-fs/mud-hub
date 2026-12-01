@@ -335,7 +335,6 @@
             border: 1px solid var(--border-color); background: #0b0e14; color: #e5e7eb;
         }
         #mw-url { flex: 3 1 260px; }
-        #mw-ref { flex: 1 1 120px; }
         #mw-status, #aw-status { font-size: 13px; margin: 10px 0; min-height: 1.2em; white-space: pre-wrap; overflow-wrap: anywhere; }
         #mw-status.failed, #aw-status.failed { color: #fca5a5; }
         .mw-world { background: rgba(26, 33, 48, 0.94); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
@@ -559,16 +558,16 @@
                 <div style="color:var(--text-muted);text-align:center;grid-column:1/-1;">正在載入世界清單...</div>
             </div>
             <section id="my-worlds">
-                <h2>🛠️ 我的世界</h2>
+                <h2>🛠️ 併入世界</h2>
                 <div class="mw-hint">
-                    世界放在公開的 https git 儲存庫，<code>manifest.json</code> 要在根目錄，並加上
-                    <code id="mw-publisher"></code>。全部檔案不得超過 50 MB。<br>
-                    發佈後不經審核就對所有玩家開放，世界程式沒有隔離保護。請只發佈你信任、能負責的內容。
+                    貼上公開的 GitHub 儲存庫網址。<code>manifest.json</code> 要在根目錄，並有
+                    <code id="mw-consent"></code>，表示儲存庫同意併入。作者是儲存庫擁有者，與誰貼網址無關；
+                    併入與更新都取儲存庫的預設分支。全部檔案不得超過 50 MB。<br>
+                    併入後不經審核就對所有玩家開放，世界程式沒有隔離保護。
                 </div>
-                <form id="mw-form" class="mw-row" onsubmit="publishWorld({url: document.getElementById('mw-url').value.trim(), ref: document.getElementById('mw-ref').value.trim()}); return false;">
-                    <input id="mw-url" placeholder="https://…/my-world.git" autocapitalize="none" spellcheck="false" required>
-                    <input id="mw-ref" placeholder="分支或標籤" autocapitalize="none" spellcheck="false" required>
-                    <button type="submit" class="tool-btn" id="mw-submit">發佈</button>
+                <form id="mw-form" class="mw-row" onsubmit="publishWorld({url: document.getElementById('mw-url').value.trim()}); return false;">
+                    <input id="mw-url" placeholder="https://github.com/帳號/儲存庫" autocapitalize="none" spellcheck="false" required>
+                    <button type="submit" class="tool-btn" id="mw-submit">併入</button>
                 </form>
                 <div class="mw-hint" id="mw-limits"></div>
                 <div id="mw-status" role="status"></div>
@@ -726,7 +725,7 @@ function renderLobby(worlds) {
         if (w.uploaded) {
             const originEl = document.createElement("div");
             originEl.className = "world-uploaded";
-            originEl.textContent = w.publisher ? `🧩 玩家上傳（作者帳號：${w.publisher}）` : "🧩 玩家上傳";
+            originEl.textContent = w.author ? `🧩 玩家上傳（作者：${w.author}，GitHub）` : "🧩 玩家上傳";
             titleWrap.appendChild(originEl);
         }
         const onlineEl = document.createElement("div");
@@ -766,10 +765,9 @@ function renderLobby(worlds) {
     });
 }
 
-// ── 我的世界（伺服器開放上傳時才顯示）─────────────────────
-// 名稱、位址與錯誤訊息都由上傳者控制，只能用 textContent 顯示
+// ── 併入世界（伺服器開放上傳時才顯示）─────────────────────
+// 名稱、位址與錯誤訊息都由世界作者控制，只能用 textContent 顯示
 let myWorldsTimer = null;
-const myWorldRefs = {};
 
 function hideMyWorlds() {
     clearTimeout(myWorldsTimer);
@@ -780,7 +778,7 @@ async function loadMyWorlds() {
     clearTimeout(myWorldsTimer);
     let data;
     try {
-        const res = await fetch("/api/worlds/mine", { credentials: "same-origin" });
+        const res = await fetch("/api/worlds/publishing", { credentials: "same-origin" });
         if (!res.ok) { hideMyWorlds(); return; }
         data = await res.json();
     } catch (_) { return; }
@@ -797,20 +795,20 @@ function setMyWorldStatus(text, failed) {
 
 function renderMyWorlds(data) {
     document.getElementById("my-worlds").classList.add("active");
-    document.getElementById("mw-publisher").textContent = `"publisher": "${data.publisher}"`;
+    document.getElementById("mw-consent").textContent = `"publish": "${data.host}"`;
     const running = !!data.job && data.job.state === "running";
     const form = document.getElementById("mw-form");
     form.style.display = data.can_publish ? "" : "none";
     document.getElementById("mw-submit").disabled = running;
-    if (!data.can_publish) setMyWorldStatus("目前只開放管理者發佈世界。", false);
+    if (!data.can_publish) setMyWorldStatus("目前只開放管理者併入與更新世界。", false);
     else if (running) setMyWorldStatus("處理中，最多需要幾分鐘…", false);
     else if (data.job) setMyWorldStatus(data.job.message || "", data.job.state === "failed");
 
     const limits = data.limits;
     document.getElementById("mw-limits").textContent = !limits ? "" :
-        `世界名額：全站已使用 ${limits.used}/${limits.total}` +
-        (limits.per_account ? `，你的帳號 ${limits.owned}/${limits.per_account}` : "") +
-        "。名額只限制新增世界，更新不受影響。";
+        `上傳世界：${limits.used}/${limits.total}` +
+        (limits.per_author ? `，每位作者最多 ${limits.per_author} 個` : "") +
+        "。這只限制併入新世界；更新與玩家人數不受限制。";
 
     const list = document.getElementById("mw-list");
     list.replaceChildren();
@@ -822,25 +820,20 @@ function renderMyWorlds(data) {
         title.textContent = `${w.world_id}（${state}）`;
         const info = document.createElement("div");
         info.className = "mw-world-info";
-        const ref = String(w.ref || "").replace(/^refs\/(heads|tags)\//, "");
-        info.textContent = `${w.url}　${ref} @ ${String(w.commit).slice(0, 8)}` +
+        info.textContent = `作者：${w.author}（GitHub）　${w.url} @ ${String(w.commit).slice(0, 8)}` +
             (w.disabled_reason ? `　停用原因：${w.disabled_reason}` : "") +
             (w.taken_down ? `　下架原因：${w.takedown_reason || ""}` : "");
         box.append(title, info);
         if (data.can_publish && !w.taken_down) {
             const row = document.createElement("div");
             row.className = "mw-row";
-            const input = document.createElement("input");
-            input.value = myWorldRefs[w.world_id] ?? ref;
-            input.oninput = () => { myWorldRefs[w.world_id] = input.value; };
-            input.setAttribute("aria-label", "分支或標籤");
             const button = document.createElement("button");
             button.type = "button";
             button.className = "tool-btn";
             button.textContent = "更新";
             button.disabled = running;
-            button.onclick = () => publishWorld({ world_id: w.world_id, ref: input.value.trim() });
-            row.append(input, button);
+            button.onclick = () => publishWorld({ world_id: w.world_id });
+            row.appendChild(button);
             box.appendChild(row);
         }
         list.appendChild(box);
@@ -857,7 +850,7 @@ async function publishWorld(request) {
         });
         if (!res.ok) {
             const body = await res.json().catch(() => ({}));
-            setMyWorldStatus(body.error || `發佈失敗（${res.status}）`, true);
+            setMyWorldStatus(body.error || `併入失敗（${res.status}）`, true);
             document.getElementById("mw-submit").disabled = false;
             return;
         }
@@ -909,7 +902,8 @@ function renderAdminWorlds(data) {
         title.textContent = `${w.world_id}（${state}）`;
         const info = document.createElement("div");
         info.className = "mw-world-info";
-        info.textContent = `作者帳號：${w.owner_name || "不明"}　${w.url} @ ${String(w.commit).slice(0, 8)}` +
+        info.textContent = `作者：${w.author}（GitHub）　${w.url} @ ${String(w.commit).slice(0, 8)}` +
+            `　併入：${w.imported_by || "不明"}　最近更新：${w.updated_by || "不明"}` +
             (w.disabled_reason ? `　停用原因：${w.disabled_reason}` : "") +
             (w.taken_down ? `　下架原因：${w.takedown_reason || ""}（${w.takedown_by || ""}）` : "");
         const row = document.createElement("div");
@@ -926,7 +920,7 @@ function renderAdminWorlds(data) {
             input.value = adminReasons[w.world_id] ?? "";
             input.oninput = () => { adminReasons[w.world_id] = input.value; };
             input.maxLength = 200;
-            input.placeholder = "下架原因（作者看得到）";
+            input.placeholder = "下架原因（登入者看得到）";
             input.setAttribute("aria-label", "下架原因");
             row.appendChild(input);
             button.textContent = "下架";

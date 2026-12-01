@@ -82,6 +82,9 @@ func recoverInterruptedStart(reg *Registry, cfg Config, store *worldstore.Store)
 	switch {
 	case registered && e.Commit == commit:
 		log.Printf("🚫 上次啟動世界 %q 時伺服器中斷，停用該世界", id)
+		if err := store.MarkFailed(id, commit); err != nil {
+			log.Printf("❌ 無法記錄世界 %q 的失敗版本: %v", id, err)
+		}
 		if err := store.Disable(id, "上次啟動這個世界時伺服器中斷"); err != nil {
 			// 保留紀錄，下次開機再試著停用
 			log.Printf("❌ 無法停用世界 %q: %v", id, err)
@@ -98,6 +101,9 @@ func recoverInterruptedStart(reg *Registry, cfg Config, store *worldstore.Store)
 		}
 	default:
 		log.Printf("⚠️ 上次啟動世界 %q 的新版本時伺服器中斷，沿用登記的版本", id)
+		if err := store.MarkFailed(id, commit); err != nil {
+			log.Printf("❌ 無法記錄世界 %q 的失敗版本: %v", id, err)
+		}
 	}
 	clearMarker()
 	return "", nil
@@ -174,7 +180,7 @@ func StartUploaded(cfg Config, store *worldstore.Store, e worldstore.Entry) (Wor
 		cleanUp = 5 * time.Minute
 	}
 	// 版本目錄名稱每次更新都不同，身分紀錄使用固定的 world_id
-	spec := worldSpec{manifest: mf, dir: dir, dirName: e.WorldID, readOnly: true, timeout: timeout, uploaded: true, publisher: e.OwnerName}
+	spec := worldSpec{manifest: mf, dir: dir, dirName: e.WorldID, readOnly: true, timeout: timeout, uploaded: true, author: e.Author}
 	return startWorld(cfg, spec, masterFile, cleanUp)
 }
 
@@ -185,7 +191,7 @@ func loadUploadedWorld(reg *Registry, cfg Config, store *worldstore.Store, e wor
 	}
 	rt, err := StartUploaded(cfg, store, e)
 	if errors.Is(err, ErrStartTimeout) {
-		if disableErr := store.Disable(e.WorldID, "啟動超過時間上限"); disableErr != nil {
+		if disableErr := errors.Join(store.MarkFailed(e.WorldID, e.Commit), store.Disable(e.WorldID, "啟動超過時間上限")); disableErr != nil {
 			return errors.Join(err, disableErr)
 		}
 	}

@@ -59,12 +59,12 @@ type Job struct {
 	Message string `json:"message,omitempty"`
 }
 
-// API 提供發佈（/api/worlds/mine、publish）與管理（uploaded、takedown、restore）的路由
+// API 提供併入（/api/worlds/publishing、publish）與管理（uploaded、takedown、restore）的路由
 type API struct {
 	Manager *Manager
 	Mode    Mode
-	// PublisherName 是某帳號的 manifest publisher 應有的值
-	PublisherName func(account string) string
+	// Host 是 manifest 的 publish 應有的值
+	Host string
 	// Authenticate 由工作階段取得發佈者
 	Authenticate func(*http.Request) (Account, bool)
 	CheckOrigin  func(*http.Request) bool
@@ -93,7 +93,7 @@ func (a *API) Register(mux *http.ServeMux) {
 		return
 	}
 	a.jobs, a.last = map[string]*Job{}, map[string]time.Time{}
-	mux.HandleFunc("/api/worlds/mine", a.mine)
+	mux.HandleFunc("/api/worlds/publishing", a.publishing)
 	mux.HandleFunc("/api/worlds/publish", a.publish)
 }
 
@@ -113,7 +113,8 @@ func fail(w http.ResponseWriter, status int, message string) {
 
 func (a *API) allowed(account Account) bool { return a.Mode == ModeAll || account.Admin }
 
-func (a *API) mine(w http.ResponseWriter, r *http.Request) {
+// publishing 是併入頁面需要的資料。任何登入者都能要求更新任一上傳世界，因此列出全部。
+func (a *API) publishing(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		fail(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -123,7 +124,7 @@ func (a *API) mine(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "請先登入")
 		return
 	}
-	worlds, err := a.Manager.Owned(account.ID)
+	worlds, err := a.Manager.All()
 	if err != nil {
 		log.Printf("⚠️ publish: %v", err)
 		fail(w, http.StatusInternalServerError, "伺服器錯誤")
@@ -135,9 +136,9 @@ func (a *API) mine(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "伺服器錯誤")
 		return
 	}
-	// 擁有者 ID 是內部識別；是哪位管理者下架的只給管理者看
+	// 平台帳號名稱只給管理者看
 	for i := range worlds {
-		worlds[i].OwnerID, worlds[i].TakedownBy = "", ""
+		worlds[i].ImportedBy, worlds[i].UpdatedBy, worlds[i].TakedownBy = "", "", ""
 	}
 	a.mu.Lock()
 	var job *Job
@@ -147,7 +148,7 @@ func (a *API) mine(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Unlock()
 	reply(w, http.StatusOK, map[string]any{
-		"publisher":   a.PublisherName(account.Name),
+		"host":        a.Host,
 		"can_publish": a.allowed(account),
 		"job":         job,
 		"worlds":      worlds,
@@ -217,9 +218,6 @@ func (a *API) uploaded(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "伺服器錯誤")
 		return
 	}
-	for i := range worlds {
-		worlds[i].OwnerID = ""
-	}
 	reply(w, http.StatusOK, map[string]any{"worlds": worlds, "limits": usage})
 }
 
@@ -269,13 +267,13 @@ func (a *API) publish(w http.ResponseWriter, r *http.Request) {
 		if a.allowed(account) {
 			return ""
 		}
-		return "目前只開放管理者發佈世界"
+		return "目前只開放管理者併入與更新世界"
 	})
 	if !ok {
 		return
 	}
-	if req.Ref == "" || (req.URL == "" && req.WorldID == "") {
-		fail(w, http.StatusBadRequest, "需要分支或標籤，以及儲存庫位址或要更新的世界")
+	if req.URL == "" && req.WorldID == "" {
+		fail(w, http.StatusBadRequest, "需要儲存庫網址或要更新的世界")
 		return
 	}
 
@@ -320,7 +318,7 @@ func (a *API) run(account Account, req Request, job *Job) {
 	case result.Unchanged:
 		job.State, job.WorldID, job.Message = "done", result.WorldID, "已經是這個版本"
 	default:
-		job.State, job.WorldID, job.Message = "done", result.WorldID, fmt.Sprintf("已發佈版本 %.8s", result.Commit)
+		job.State, job.WorldID, job.Message = "done", result.WorldID, fmt.Sprintf("已套用版本 %.8s", result.Commit)
 	}
 }
 
@@ -330,5 +328,5 @@ func userMessage(account Account, err error) string {
 		return err.Error()
 	}
 	log.Printf("⚠️ publish: 帳號 %s: %v", account.Name, err)
-	return "發佈失敗。請確認儲存庫是公開的、位址與分支或標籤正確；詳細原因記錄在伺服器"
+	return "併入失敗。請確認儲存庫是公開的、網址正確；詳細原因記錄在伺服器"
 }

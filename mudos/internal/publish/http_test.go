@@ -21,7 +21,7 @@ func newAPI(t *testing.T, mode Mode) *apiEnv {
 	e := newEnv(t)
 	api := &API{
 		Manager: e.manager, Mode: mode,
-		PublisherName: func(name string) string { return name + "@mud.example.com" },
+		Host: testHost,
 		Authenticate: func(r *http.Request) (Account, bool) {
 			switch r.Header.Get("X-Test-User") {
 			case "alice":
@@ -65,18 +65,18 @@ func (a *apiEnv) post(user, body string) (int, map[string]any) {
 	return a.do(http.MethodPost, "/api/worlds/publish", user, "application/json", "", body)
 }
 
-const publishBody = `{"url":"https://example.com/w.git","ref":"main"}`
+const publishBody = `{"url":"` + repoURL + `"}`
 
 func TestAPIPublishRunsAsAJob(t *testing.T) {
 	a := newAPI(t, ModeAll)
-	a.fetch.publish(repoURL, "main", world("gamma", "v1", 'a'))
+	a.fetch.publish(repoURL, world("gamma", "v1", 'a'))
 	a.fetch.block, a.fetch.started = make(chan struct{}), make(chan struct{}, 4)
 	if code, body := a.post("alice", publishBody); code != http.StatusAccepted {
 		t.Fatalf("%d %v", code, body)
 	}
 	<-a.fetch.started
-	_, mine := a.do(http.MethodGet, "/api/worlds/mine", "alice", "", "", "")
-	if mine["job"].(map[string]any)["state"] != "running" || mine["publisher"] != "alice@mud.example.com" {
+	_, mine := a.do(http.MethodGet, "/api/worlds/publishing", "alice", "", "", "")
+	if mine["job"].(map[string]any)["state"] != "running" || mine["host"] != testHost {
 		t.Fatalf("%v", mine)
 	}
 	if code, _ := a.post("admin", publishBody); code != http.StatusConflict {
@@ -84,17 +84,22 @@ func TestAPIPublishRunsAsAJob(t *testing.T) {
 	}
 	close(a.fetch.block)
 	a.api.Wait()
-	_, mine = a.do(http.MethodGet, "/api/worlds/mine", "alice", "", "", "")
+	_, mine = a.do(http.MethodGet, "/api/worlds/publishing", "alice", "", "", "")
 	job, worlds := mine["job"].(map[string]any), mine["worlds"].([]any)
 	if job["state"] != "done" || job["world_id"] != "gamma" || len(worlds) != 1 {
 		t.Fatalf("%v", mine)
 	}
-	if w := worlds[0].(map[string]any); w["owner_id"] != "" || w["running"] != true {
+	// 平台帳號名稱不給一般使用者
+	if w := worlds[0].(map[string]any); w["author"] != "writer" || w["imported_by"] != nil || w["updated_by"] != nil || w["running"] != true {
 		t.Errorf("%v", w)
 	}
-	_, other := a.do(http.MethodGet, "/api/worlds/mine", "admin", "", "", "")
-	if other["job"] != nil || len(other["worlds"].([]any)) != 0 {
+	// 任何登入者都能更新，因此看到同一份清單；工作狀態各自獨立
+	_, other := a.do(http.MethodGet, "/api/worlds/publishing", "admin", "", "", "")
+	if other["job"] != nil || len(other["worlds"].([]any)) != 1 {
 		t.Errorf("another account sees: %v", other)
+	}
+	if code, _ := a.do(http.MethodGet, "/api/worlds/publishing", "", "", "", ""); code != 401 {
+		t.Errorf("anonymous: %d", code)
 	}
 }
 
@@ -109,21 +114,21 @@ func TestAPIRefusals(t *testing.T) {
 		"form post":    {"POST", "alice", "application/x-www-form-urlencoded", "", publishBody, 415},
 		"get":          {"GET", "alice", "", "", "", 405},
 		"not json":     {"POST", "alice", "application/json", "", "{", 400},
-		"missing ref":  {"POST", "alice", "application/json", "", `{"url":"https://example.com/w.git"}`, 400},
-		"huge request": {"POST", "alice", "application/json", "", `{"ref":"` + strings.Repeat("x", 10_000) + `"}`, 400},
+		"nothing":      {"POST", "alice", "application/json", "", `{}`, 400},
+		"huge request": {"POST", "alice", "application/json", "", `{"url":"` + strings.Repeat("x", 10_000) + `"}`, 400},
 	} {
 		if code, body := a.do(c.method, "/api/worlds/publish", c.user, c.contentType, c.origin, c.body); code != c.want {
 			t.Errorf("%s: %d %v, want %d", name, code, body, c.want)
 		}
 	}
-	if code, _ := a.do(http.MethodGet, "/api/worlds/mine", "", "", "", ""); code != 401 {
+	if code, _ := a.do(http.MethodGet, "/api/worlds/publishing", "", "", "", ""); code != 401 {
 		t.Errorf("anonymous list: %d", code)
 	}
 }
 
 func TestAPIModes(t *testing.T) {
 	off := newAPI(t, ModeOff)
-	for _, path := range []string{"/api/worlds/mine", "/api/worlds/publish"} {
+	for _, path := range []string{"/api/worlds/publishing", "/api/worlds/publish"} {
 		if code, _ := off.post("admin", publishBody); code != 404 {
 			t.Errorf("off %s: %d", path, code)
 		}
@@ -132,7 +137,7 @@ func TestAPIModes(t *testing.T) {
 	if code, _ := admins.post("alice", publishBody); code != 403 {
 		t.Errorf("admins mode, normal user: %d", code)
 	}
-	if _, mine := admins.do(http.MethodGet, "/api/worlds/mine", "alice", "", "", ""); mine["can_publish"] != false {
+	if _, mine := admins.do(http.MethodGet, "/api/worlds/publishing", "alice", "", "", ""); mine["can_publish"] != false {
 		t.Errorf("%v", mine)
 	}
 	if code, _ := admins.post("admin", publishBody); code != 202 {
@@ -147,9 +152,9 @@ func TestAPIFailureMessagesAndCooldown(t *testing.T) {
 		t.Fatal(code)
 	}
 	a.api.Wait()
-	_, mine := a.do(http.MethodGet, "/api/worlds/mine", "alice", "", "", "")
+	_, mine := a.do(http.MethodGet, "/api/worlds/publishing", "alice", "", "", "")
 	job := mine["job"].(map[string]any)
-	if job["state"] != "failed" || !strings.Contains(job["message"].(string), "找不到分支或標籤") {
+	if job["state"] != "failed" || !strings.Contains(job["message"].(string), "找不到儲存庫") {
 		t.Fatalf("%v", job)
 	}
 	if code, _ := a.post("alice", publishBody); code != 429 {

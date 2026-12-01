@@ -40,7 +40,7 @@ func publishAPI(cfg gateway.Config, reg *gateway.Registry, hub *signaling.Hub, m
 		return nil, err
 	}
 	return &publish.API{
-		Manager: manager, Mode: mode, PublisherName: uploader.PublisherName, Cooldown: publishCooldown,
+		Manager: manager, Mode: mode, Host: publicHost, Cooldown: publishCooldown,
 		CheckOrigin: auth.CheckOrigin,
 		Authenticate: func(r *http.Request) (publish.Account, bool) {
 			id, ok := auth.Authenticate(r)

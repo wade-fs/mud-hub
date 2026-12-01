@@ -2,8 +2,9 @@
 """Scaffold a new world from mudlib/worlds/_template.
 
 兩種用途：
-- 給了發佈帳號：要放進自己 git 儲存庫、在網頁上傳的世界。預設建立在本儲存庫之外。
-- 沒有發佈帳號：內建世界，建立在 mudlib/worlds/<world_id>/。
+- 自己的世界：放進自己的 GitHub 儲存庫，日後可併入網站。預設建立在本儲存庫之外。
+  同意併入的世界在 manifest.json 有 "publish": "<主機>"。建立時不需要任何帳號。
+- 內建世界：建立在 mudlib/worlds/<world_id>/。
 
 在終端機執行時，缺少的值以提問取得，建立前顯示摘要，可修改任一項。
 不在終端機（或加上 -y）時不提問。
@@ -21,7 +22,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from world_utils import (
-    ACCOUNT_PATTERN,
     DEFAULT_PUBLISH_HOST,
     DRIVER_API_VERSION,
     MANIFEST_VERSION,
@@ -42,7 +42,8 @@ ALLOWED_IN_TARGET = {".git", ".gitignore", "README.md", "LICENSE"}
 class WorldSpec:
     world_id: str = ""
     name: str = ""
-    account: str = ""  # 空字串表示內建世界
+    builtin: bool = False
+    publish: bool = False  # 是否同意併入網站（只用於自己的世界）
     host: str = DEFAULT_PUBLISH_HOST
     directory: Path | None = None  # None 表示使用預設位置
 
@@ -51,16 +52,17 @@ class WorldSpec:
         return self.name or self.world_id
 
     @property
-    def publisher(self) -> str:
-        return f"{self.account}@{self.host}" if self.account else ""
+    def consent(self) -> str:
+        """要寫進 manifest publish 的值；空字串表示不寫。"""
+        return self.host if self.publish and not self.builtin else ""
 
     @property
     def target(self) -> Path:
         if self.directory is not None:
             return self.directory.expanduser().resolve()
-        if not self.account:
+        if self.builtin:
             return WORLDS_DIR / self.world_id
-        # 上傳用的世界不放在本儲存庫內：mudlib/worlds/ 下的目錄會打包進正式映像
+        # 自己的世界不放在本儲存庫內：mudlib/worlds/ 下的目錄會打包進正式映像
         cwd = Path.cwd().resolve()
         base = REPO_DIR.parent if cwd.is_relative_to(REPO_DIR) else cwd
         return base / self.world_id
@@ -83,12 +85,6 @@ def check_name(name: str) -> str:
     return "名稱不可包含控制字元" if not name.isprintable() else ""
 
 
-def check_account(account: str) -> str:
-    if account and not re.fullmatch(ACCOUNT_PATTERN, account):
-        return "帳號只能用小寫英數字和 _，3 到 32 字"
-    return ""
-
-
 def check_host(host: str) -> str:
     if not host or any(c in "/@?#" or c.isspace() for c in host):
         return "只填主機名稱，例如 mud.example.com"
@@ -99,8 +95,10 @@ def check_target(spec: WorldSpec) -> str:
     target = spec.target
     if target.is_relative_to(TEMPLATE_DIR):
         return "不可建立在範本目錄內"
-    if target.is_relative_to(WORLDS_DIR) and target != WORLDS_DIR / spec.world_id:
-        return f"mudlib/worlds/ 下的目錄名稱必須是 world_id（{WORLDS_DIR / spec.world_id}）"
+    if spec.builtin and target != WORLDS_DIR / spec.world_id:
+        return f"內建世界必須建立在 {WORLDS_DIR / spec.world_id}"
+    if not spec.builtin and target.is_relative_to(WORLDS_DIR):
+        return "自己的世界不可放在 mudlib/worlds/（那裡的世界會打包進正式映像）"
     if target.exists():
         if not target.is_dir():
             return f"{target} 已存在且不是目錄"
@@ -114,20 +112,12 @@ def check_spec(spec: WorldSpec) -> list[str]:
     errors = [
         check_world_id(spec.world_id),
         check_name(spec.name),
-        check_account(spec.account),
-        check_host(spec.host) if spec.account else "",
+        check_host(spec.host) if spec.consent else "",
+        "內建世界不需要併入網站" if spec.builtin and spec.publish else "",
     ]
     if not errors[0]:
         errors.append(check_target(spec))
     return [e for e in errors if e]
-
-
-def split_publisher(value: str, spec: WorldSpec) -> None:
-    """接受「帳號」或大廳顯示的「帳號@主機」。"""
-    account, at, host = value.strip().partition("@")
-    spec.account = account
-    if at:
-        spec.host = host
 
 
 def create_world(spec: WorldSpec) -> Path:
@@ -153,8 +143,8 @@ def create_world(spec: WorldSpec) -> Path:
         mf["version"] = "0.1.0"
         mf["requires"] = {"driver_api": DRIVER_API_VERSION}
         mf["name"] = spec.display_name
-        if spec.publisher:
-            mf["publisher"] = spec.publisher
+        if spec.consent:
+            mf["publish"] = spec.consent
         mf_path.write_text(json.dumps(mf, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
         # 主題的 title 會蓋過世界名稱，之後改 manifest 的 name 就不會生效，因此拿掉
@@ -195,27 +185,25 @@ def ask_name(spec: WorldSpec) -> None:
     spec.name = ask("世界名稱（大廳顯示）", spec.display_name, check_name)
 
 
-def ask_account(spec: WorldSpec, allow_clear: bool = False) -> None:
-    clear = "；輸入 - 清除" if allow_clear and spec.account else "；建立內建世界請留空"
-    while True:
-        hint = f" [{spec.account}]" if spec.account else ""
-        answer = input(f"發佈用的平台帳號（要在網頁上傳才需要{clear}）{hint}: ").strip()
-        if answer == "-":
-            spec.account = ""
-            return
-        if not answer:
-            answer = spec.account
-        trial = WorldSpec(account=spec.account, host=spec.host)
-        split_publisher(answer, trial)
-        error = check_account(trial.account) or (check_host(trial.host) if trial.account else "")
-        if not error:
-            spec.account, spec.host = trial.account, trial.host
-            return
-        print(f"  ✗ {error}")
+def ask_purpose(spec: WorldSpec) -> None:
+    print("用途：")
+    print("  1) 自己的世界：放在自己的 GitHub 儲存庫，日後可併入網站")
+    print("  2) 內建世界：放在 mudlib/worlds/，隨 mud-hub 部署")
+    current = "2" if spec.builtin else "1"
+    spec.builtin = ask("選擇", current, lambda a: "" if a in ("1", "2") else "請輸入 1 或 2") == "2"
+    if spec.builtin:
+        spec.publish = False
 
 
-def ask_host(spec: WorldSpec) -> None:
-    spec.host = ask("發佈的伺服器主機名稱", spec.host, check_host)
+def ask_publish(spec: WorldSpec) -> None:
+    if spec.builtin:
+        print("  內建世界隨 mud-hub 部署，不需要併入網站。")
+        return
+    print(f'要併入 {spec.host}，manifest.json 需要 "publish": "{spec.host}"，表示儲存庫同意併入。')
+    print("寫入並推到公開的 GitHub 儲存庫後，網站上任何登入者都能併入它。還沒建設完可以先不寫。")
+    answer = ask("現在就寫入同意標記嗎？(y/n)", "y" if spec.publish else "n",
+                 lambda a: "" if a.lower() in ("y", "n") else "請輸入 y 或 n")
+    spec.publish = answer.lower() == "y"
 
 
 def ask_directory(spec: WorldSpec) -> None:
@@ -228,18 +216,22 @@ def ask_directory(spec: WorldSpec) -> None:
 
 def confirm(spec: WorldSpec) -> bool:
     """顯示摘要並允許修改。回傳 False 表示取消。"""
-    editors = [ask_world_id, ask_name, lambda s: ask_account(s, allow_clear=True), ask_host, ask_directory]
+    editors = [ask_world_id, ask_name, ask_purpose, ask_publish, ask_directory]
     while True:
         errors = check_spec(spec)
+        if spec.consent:
+            consent = f"同意併入 {spec.host}"
+        else:
+            consent = "（不使用）" if spec.builtin else "暫不併入"
         print("\n請確認：")
         print(f"  1) world_id   {spec.world_id}")
         print(f"  2) 名稱       {spec.display_name}")
-        print(f"  3) 發佈帳號   {spec.account or '（無：內建世界）'}")
-        print(f"  4) 伺服器     {spec.host if spec.account else '（不使用）'}")
+        print(f"  3) 用途       {'內建世界' if spec.builtin else '自己的世界'}")
+        print(f"  4) 併入網站   {consent}")
         print(f"  5) 建立位置   {spec.target}")
-        if spec.publisher:
-            print(f'     manifest.json 將加入 "publisher": "{spec.publisher}"')
-        if spec.target.is_relative_to(WORLDS_DIR):
+        if spec.consent:
+            print(f'     manifest.json 將加入 "publish": "{spec.consent}"')
+        if spec.builtin:
             print("     注意：mudlib/worlds/ 下的世界提交後會打包進正式映像。")
         for error in errors:
             print(f"  ✗ {error}")
@@ -257,27 +249,29 @@ def print_next_steps(spec: WorldSpec, dest: Path) -> None:
     print(f"Created world '{spec.world_id}' at {dest}")
     run = f"./bin/mudhub -common mudlib/common -mudlib {dest} -master master.c"
     print(f"本機試玩（在 mud-hub 目錄，先 make mudhub）: {run}")
-    if spec.publisher:
-        print("發佈：")
-        print(f"  1. 把 {dest} 的內容提交並推送到公開的 https git 儲存庫（世界要在儲存庫根目錄）")
-        print(f"  2. 用帳號 {spec.account} 登入 https://{spec.host} ，在「我的世界」輸入網址與分支或標籤")
-    else:
+    if spec.builtin:
         print("檢查: make test-worlds")
+        return
+    print("併入網站（建設完成後）：")
+    if not spec.consent:
+        print(f'  - 在 manifest.json 加上 "publish": "{spec.host}"')
+    print(f"  - 把 {dest} 的內容推到公開 GitHub 儲存庫的預設分支（世界要在儲存庫根目錄）")
+    print(f"  - 登入 https://{spec.host} ，在「併入世界」貼上儲存庫網址；之後推送新版本再按「更新」")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Create a new world skeleton from _template.")
     parser.add_argument("world_id", nargs="?", help="New world ID (lowercase letters, digits, '-' or '_')")
     parser.add_argument("--name", help="Human-readable world title", default=None)
-    parser.add_argument("--publisher", help="platform account (or account@host) that will upload this world")
+    parser.add_argument("--builtin", action="store_true", help="create a built-in world under mudlib/worlds/")
+    parser.add_argument("--publish", action="store_true",
+                        help='opt in to being imported: write "publish" into manifest.json')
     parser.add_argument("--host", help=f"host name of the server to publish to (default {DEFAULT_PUBLISH_HOST})")
     parser.add_argument("--dir", help="directory to create the world in")
     parser.add_argument("-y", "--yes", action="store_true", help="do not ask anything")
     args = parser.parse_args()
 
-    spec = WorldSpec(world_id=args.world_id or "", name=args.name or "")
-    if args.publisher is not None:
-        split_publisher(args.publisher, spec)
+    spec = WorldSpec(world_id=args.world_id or "", name=args.name or "", builtin=args.builtin, publish=args.publish)
     if args.host is not None:
         spec.host = args.host
     if args.dir is not None:
@@ -294,13 +288,20 @@ def main() -> int:
                 ask_world_id(spec)
             if args.name is None or check_name(spec.name):
                 ask_name(spec)
-            if args.publisher is None or check_account(spec.account):
-                ask_account(spec)
+            if not args.builtin and not args.publish:
+                ask_purpose(spec)
+                if not spec.builtin:
+                    ask_publish(spec)
             if not confirm(spec):
                 print("已取消，未建立任何檔案。")
                 return 1
-        elif not spec.world_id:
-            parser.error("world_id is required when not asking interactively")
+        else:
+            if not spec.world_id:
+                parser.error("world_id is required when not asking interactively")
+            # 沿用原本的指令列用法：沒有指定同意併入，也沒有指定儲存庫外的位置，就是內建世界
+            outside = spec.directory is not None and not spec.target.is_relative_to(WORLDS_DIR)
+            if not spec.publish and not outside:
+                spec.builtin = True
         dest = create_world(spec)
     except (KeyboardInterrupt, EOFError):
         print("\n已取消，未建立任何檔案。")
