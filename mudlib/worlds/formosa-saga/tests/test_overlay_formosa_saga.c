@@ -30,7 +30,7 @@ void run_tests(object me) {
     object cmdd = load_object(COMMAND_D);
     assert_true(objectp(cmdd), "共用 /secure/command_d.c 應成功載入");
     mapping cmap = cmdd->query_cmd_map();
-    assert_equal("/cmds/cmd_info.c", cmap["score"], "score 應保留 formosa-saga 的 cmd_info.c");
+        assert_equal("/cmds/cmd_info.c", cmap["score"], "score 使用 common 的 cmd_info.c，內容由角色的狀態清單提供");
     assert_equal("/cmds/cmd_ask.c", cmap["ask"], "ask 應保留 formosa-saga 的 cmd_ask.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 formosa-saga 的 cmd_inventory.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["drop"], "drop 應保留 formosa-saga 的 cmd_inventory.c");
@@ -80,6 +80,11 @@ void run_tests(object me) {
         assert_equal("英勇戰士", cv["realm"], "Lv.12 char_view realm 應對應 英勇戰士");
         assert_true(intp(cv["str"]) && cv["str"] > 0, "char_view 應相容 query_stat('str') 取得力量");
         assert_true(intp(cv["wis"]) && cv["wis"] > 0, "char_view 應相容 query_stat('wis') 取得智慧");
+
+        // 面板只顯示世界清單列出的項目
+        string listed = "";
+        foreach (mixed e in cv["entries"]) listed += e["key"] + " ";
+        assert_equal("level hp mp money pk atk def ", listed, "狀態清單依世界定義，沒有精力與六維");
 
         mapping rv = uib->build_room_view(start_rm, p);
         assert_equal("room", rv["type"], "room_view DTO type 正確");

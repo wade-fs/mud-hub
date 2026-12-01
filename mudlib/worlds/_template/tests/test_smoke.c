@@ -157,6 +157,17 @@ int run_tests() {
         assert_equal(cview["type"], "character", "char_view DTO type 正確");
         assert_equal(cview["realm"], "初境", "char_view DTO 包含 schema 境界");
 
+        // 沒有自訂清單的世界使用預設清單：只列角色擁有的資料
+        string listed = " ";
+        foreach (mixed e in cview["entries"]) listed += e["key"] + " ";
+        assert_true(strsrch(listed, " hp ") != -1 && strsrch(listed, " str ") != -1, "預設清單包含氣血與屬性");
+        assert_true(strsrch(listed, " wis ") == -1, "角色沒有的屬性不列入");
+        object bare = clone_object("/std/object.c");
+        listed = " ";
+        foreach (mixed e in ui->build_status_entries(bare, 1)) listed += e["key"] + " ";
+        assert_equal(" level ", listed, "沒有生命、精力、財富與屬性的物件只列等級");
+        destruct(bare);
+
         mapping qview = ui->build_quest_list(player);
         assert_equal(qview["type"], "quest_list", "quest_list DTO type 正確");
         assert_true(arrayp(qview["quests"]) && sizeof(qview["quests"]) >= 1, "quest_list DTO 包含已完成任務");

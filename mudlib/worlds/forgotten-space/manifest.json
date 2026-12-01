@@ -12,7 +12,6 @@
     "cmd_act.c",
     "cmd_drop.c",
     "cmd_get.c",
-    "cmd_score.c",
     "cmd_talk.c"
   ],
   "features": {

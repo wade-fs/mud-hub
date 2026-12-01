@@ -146,6 +146,72 @@ int read_stat(object who, string stat_key) {
     return 0;
 }
 
+// ── 角色狀態清單 ──────────────────────────────────────────
+// info 指令與網頁角色面板都依這份清單顯示，不認識任何屬性的規則。每一項：
+//   "key"    識別字
+//   "label"  顯示名稱（由世界決定名稱與語言）
+//   "value"  整數或字串（字串可含顏色標籤）
+//   "max"    選填，大於 0 時畫量表
+//   "note"   選填，附註（只出現在文字版）
+//   "group"  選填，段落標題；相同標題的項目要相鄰
+// 世界在角色上實作 query_status_entries(int detail) 即可自訂；沒有的項目就不要列。
+// detail 為 1 表示玩家主動查看。查詢時會改變遊戲狀態或成本高的段落，只能在這時加入：
+// 面板在背景頻繁以 0 呼叫。
+private mapping entry(string key, mapping label, mixed value) {
+    return ([ "key": key, "label": select_lang(label), "value": value ]);
+}
+
+private mapping bar(string key, mapping label, int value, int max) {
+    mapping e = entry(key, label, value);
+    e["max"] = max;
+    return e;
+}
+
+// 沒有自訂清單的世界使用：只列角色實際擁有的資料
+mixed *default_status_entries(object who) {
+    object sd = find_object(SCHEMA_D);
+    if (!sd) sd = load_object(SCHEMA_D);
+    int level = who->query_level();
+    string realm = sd ? sd->query_realm_for_level("", level) : ("Lv." + level);
+    mixed *list = ({ realm == "Lv." + level
+        ? entry("level", ([ "en": "Level", "zh-TW": "等級", "zh-CN": "等级" ]), level)
+        : entry("realm", ([ "en": "Realm", "zh-TW": "境界", "zh-CN": "境界" ]), realm + " (Lv." + level + ")") });
+
+    string race = function_exists("query_race", who) ? who->query_race() : 0;
+    if (race && race != "") list += ({ entry("race", ([ "en": "Race", "zh-TW": "種族", "zh-CN": "种族" ]), race) });
+
+    if (function_exists("query_max_hp", who) && who->query_max_hp() > 0)
+        list += ({ bar("hp", ([ "en": "HP", "zh-TW": "氣血", "zh-CN": "气血" ]), who->query_hp(), who->query_max_hp()) });
+    if (function_exists("query_max_mp", who) && who->query_max_mp() > 0)
+        list += ({ bar("mp", ([ "en": "MP", "zh-TW": "神識", "zh-CN": "神识" ]), who->query_mp(), who->query_max_mp()) });
+    if (function_exists("query_max_sp", who) && who->query_max_sp() > 0)
+        list += ({ bar("sp", ([ "en": "Stamina", "zh-TW": "精力", "zh-CN": "精力" ]), who->query_sp(), who->query_max_sp()) });
+
+    if (function_exists("query_attack", who))
+        list += ({ entry("atk", ([ "en": "Attack", "zh-TW": "攻擊", "zh-CN": "攻击" ]), who->query_attack()) });
+    if (function_exists("query_defence", who))
+        list += ({ entry("def", ([ "en": "Defence", "zh-TW": "防禦", "zh-CN": "防御" ]), who->query_defence()) });
+    if (function_exists("query_money", who)) {
+        string money = sd ? sd->format_money(who->query_money()) : to_string(who->query_money());
+        list += ({ entry("money", ([ "en": "Money", "zh-TW": "財富", "zh-CN": "财富" ]), money) });
+    }
+
+    // 屬性：世界 schema 有名稱、而且角色有值的才列
+    mapping labels = sd ? sd->query_stat_labels("") : ([]);
+    string *keys_in_order = ({ "str", "con", "int", "spi", "dex", "per", "wis", "cha" });
+    foreach (string k in keys_in_order) {
+        int v = labels[k] ? read_stat(who, k) : 0;
+        if (v != 0) list += ({ ([ "key": k, "label": labels[k], "value": v ]) });
+    }
+    return list;
+}
+
+mixed *build_status_entries(object who, int detail) {
+    if (!who) return ({});
+    if (function_exists("query_status_entries", who)) return who->query_status_entries(detail);
+    return default_status_entries(who);
+}
+
 // ── 角色 ViewModel ─────────────────────────────────────────
 mapping build_char_view(object who) {
     if (!who) return ([]);
@@ -188,6 +254,10 @@ mapping build_char_view(object who) {
         "stat_labels": labels,
         "money":       money_fmt,
         "money_raw":   money_raw,
+        // 網頁依 entries 畫角色面板；display_name、title 是面板標題
+        "entries":     build_status_entries(who, 0),
+        "display_name": to_string(function_exists("query_name", who) ? who->query_name() : who->query_short()),
+        "title":       realm,
         "guild":       guild_val,
         "race":        to_string(who->query_race())
     ]);
@@ -258,6 +328,21 @@ mapping build_quest_list(object who) {
 }
 
 // ── 推送到玩家 ─────────────────────────────────────────────
+// 指令面板的清單。管理類別只給管理者
+void push_cmd_list(object who) {
+    if (!who) return;
+    object cmd_d = load_object("/secure/command_d");
+    object lang_d = load_object("/secure/language_d.c");
+    if (!cmd_d || !lang_d) return;
+    string lang = who->query_lang();
+    mapping cmds = cmd_d->query_categorized_commands(lang);
+    if (who->query_role() != "god" && who->query_role() != "wizard") {
+        m_delete(cmds, lang_d->translate("cat_admin", lang));
+    }
+    tell_object(who, sprintf("{\"ui\": \"cmd_list\", \"title\": \"%s\", \"data\": %s}",
+        lang_d->translate("cmd_list", lang), json_encode(cmds)));
+}
+
 void push_room_view(object who) {
     if (!who) return;
     object room = environment(who);

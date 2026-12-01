@@ -19,7 +19,7 @@ int main(object me, string verb, string arg) {
         return env->do_meditate(arg);
     }
 
-    object cmd_info = load_object("/cmds/cmd_info");
+    object ui = load_object("/daemon/ui_bridge_d.c");
 
     // 1. 通用基礎休息 (rest / 休息)：效果最差，不觸發心法
     if (verb == "rest" || verb == "休息") {
@@ -34,7 +34,7 @@ int main(object me, string verb, string arg) {
 
         write(WHT "你隨地找了個角落蹲坐下來，大口喘氣歇息了片刻（粗淺休息效果有限）。\n" NOR);
         write(sprintf(CYN "【粗淺休息】你的體力略微平復（氣血 +%d，精力 +%d）。\n" NOR, rec_kee, rec_sp));
-        if (cmd_info) cmd_info->main(me, "score_quiet", "");
+        if (ui) ui->push_char_view(me);
         return 1;
     }
 
@@ -53,7 +53,7 @@ int main(object me, string verb, string arg) {
         write(YEL "你閉上眼睛胡亂深呼吸了幾口，但因尚未習得或未設定 (enable) 任何調息心法，氣息散亂，收效甚微。\n" NOR);
         write(sprintf(CYN "（氣血 +%d，神識 +%d，精力 +%d。提示：可向出身師長請教獨門初級心法並以 enable 設定）\n" NOR,
             basic_kee, basic_sen, basic_sp));
-        if (cmd_info) cmd_info->main(me, "score_quiet", "");
+        if (ui) ui->push_char_view(me);
         return 1;
     }
 
@@ -93,7 +93,7 @@ int main(object me, string verb, string arg) {
     write(sprintf(HIG "【運功調息・%s (Lv.%d)】氣血 +%d、神識 +%d、精力 +%d（心法熟練 +%d [%d/%d]）。\n" NOR,
         sname, new_lv, rec_kee, rec_sen, rec_sp, prof_gain, cur_exp, req_exp));
 
-    if (cmd_info) cmd_info->main(me, "score_quiet", "");
+    if (ui) ui->push_char_view(me);
     return 1;
 }
 

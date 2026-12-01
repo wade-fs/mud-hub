@@ -29,7 +29,7 @@ void run_tests(object me) {
     object cmdd = load_object(COMMAND_D);
     assert_true(objectp(cmdd), "共用 /secure/command_d.c 應成功載入");
     mapping cmap = cmdd->query_cmd_map();
-    assert_equal("/cmds/cmd_info.c", cmap["score"], "score 應保留 forgotten-space 的 cmd_info.c");
+        assert_equal("/cmds/cmd_info.c", cmap["score"], "score 使用 common 的 cmd_info.c，內容由角色的狀態清單提供");
     assert_equal("/cmds/cmd_ask.c", cmap["ask"], "ask 應保留 forgotten-space 的 cmd_ask.c");
     assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 forgotten-space 的 cmd_inventory.c");
 
@@ -66,6 +66,14 @@ void run_tests(object me) {
         assert_equal("character", cv["type"], "char_view DTO type 正確");
         assert_equal("引氣", cv["realm"], "Lv.12 char_view realm 應對應 引氣");
         assert_true(intp(cv["str"]) && cv["str"] > 0, "char_view 應相容 query('str') 取得臂力");
+
+        // 面板背景刷新（detail 0）不可查戶籍：第一次查詢會開始計算入城時間
+        mixed *brief = uib->build_status_entries(p, 0);
+        assert_true(arrayp(cv["entries"]) && sizeof(cv["entries"]) == sizeof(brief), "char_view 帶角色狀態清單");
+        assert_true(!p->query("city_entry_time"), "背景刷新不可開始計算入城時間");
+        mixed *full = uib->build_status_entries(p, 1);
+        assert_true(sizeof(full) == sizeof(brief) + 3, "主動查看時多出社會資格三項");
+        assert_true(p->query("city_entry_time") > 0, "主動查看時查詢戶籍");
 
         mapping rv = uib->build_room_view(sq, p);
         assert_equal("room", rv["type"], "room_view DTO type 正確");

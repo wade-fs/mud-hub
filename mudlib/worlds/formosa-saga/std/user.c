@@ -334,9 +334,10 @@ void heart_beat() {
     heart_beat_count++;
     if (heart_beat_count >= 5) {
         heart_beat_count = 0;
-        object cmd_info = load_object("/cmds/cmd_info");
-        if (cmd_info) {
-            cmd_info->main(this_object(), "", "");
+        object ui = load_object("/daemon/ui_bridge_d.c");
+        if (ui) {
+            ui->push_char_view(this_object());
+            ui->push_cmd_list(this_object());
         }
     }
 }
@@ -456,3 +457,18 @@ string expand_alias(string input) {
     return input;
 }
 
+// info 指令與角色面板顯示的內容（格式見 /daemon/ui_bridge_d.c）
+mixed *query_status_entries(int detail) {
+    string state = is_red_name()
+        ? select_lang(([ "en": "Red Name", "zh-TW": "紅名", "zh-CN": "红名" ]))
+        : select_lang(([ "en": "Normal", "zh-TW": "普通", "zh-CN": "普通" ]));
+    return ({
+        ([ "key": "level", "label": select_lang(([ "en": "Level", "zh-TW": "等級", "zh-CN": "等级" ])), "value": query_level() ]),
+        ([ "key": "hp", "label": _t("label_hp"), "value": query_hp(), "max": query_max_hp() ]),
+        ([ "key": "mp", "label": _t("label_mp"), "value": query_mp(), "max": query_max_mp() ]),
+        ([ "key": "money", "label": _t("label_wealth"), "value": query_money_plain() ]),
+        ([ "key": "pk", "label": select_lang(([ "en": "Status", "zh-TW": "狀態", "zh-CN": "状态" ])), "value": state ]),
+        ([ "key": "atk", "label": select_lang(([ "en": "Attack", "zh-TW": "攻擊力", "zh-CN": "攻击力" ])), "value": query_attack() ]),
+        ([ "key": "def", "label": select_lang(([ "en": "Defence", "zh-TW": "防禦力", "zh-CN": "防御力" ])), "value": query_defence() ])
+    });
+}

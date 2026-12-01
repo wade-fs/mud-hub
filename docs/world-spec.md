@@ -47,6 +47,21 @@
 
 NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue()`）送出 `talk <id>`，其他送出 `look <id>`。
 
+### 角色狀態清單（`info` 指令與角色面板）
+
+`info`／`score` 指令與網頁角色面板由 `common` 提供，只顯示角色給的清單，不認識任何屬性的規則。世界要自訂內容，在角色（`std/user.c`）實作 `mixed *query_status_entries(int detail)`；不要覆寫 `cmd_info.c`。沒有實作時使用預設清單（`ui_bridge_d` 的 `default_status_entries`），只列角色實際擁有的資料。
+
+| 欄位 | 內容 |
+|---|---|
+| `key` | 識別字 |
+| `label` | 顯示名稱，由世界決定（含語言） |
+| `value` | 整數或字串；字串可含顏色標籤 |
+| `max` | 選填，大於 0 時畫量表 |
+| `note` | 選填，附註；只出現在文字版 |
+| `group` | 選填，段落標題；同一段落的項目要相鄰。段落中的整數在面板排成兩欄 |
+
+依清單順序顯示，沒有的項目不列。`detail` 為 1 表示玩家主動查看；面板在背景頻繁以 0 呼叫，**查詢時會改變遊戲狀態的段落只能在 `detail` 為 1 時加入**。要刷新面板時呼叫 `ui_bridge_d->push_char_view(who)`。
+
 ### 世界主題
 
 世界目錄下的 `web/theme/` 為選用：`theme.css` 與 `manifest.json`（`css_vars`；`title` 會取代分頁與頁首標題，一般不需要設定）。可用變數：`--bg-primary`、`--bg-secondary`、`--bg-card`、`--accent`、`--accent-dim`、`--text-main`、`--text-muted`、`--border-color`，以及白天背景 `--sky-day`。

@@ -3,6 +3,8 @@
 #include "/include/config.h"
 #include "/include/ansi.h"
 #include "/include/race.h"
+#include "/include/background.h"
+#include "/include/globals.h"
 
 inherit "/std/living.c";
 inherit "/std/combat.c";
@@ -394,10 +396,8 @@ void heart_beat() {
             if (mp < max_mp) add("sen", 1 + stat_spi / 3);
             if (sp < max_sp) add("sp", 2 + stat_per / 3);
         }
-        object cmd_info = load_object("/cmds/cmd_info");
-        if (cmd_info) {
-            cmd_info->main(this_object(), "score_quiet", "");
-        }
+        object ui = load_object("/daemon/ui_bridge_d.c");
+        if (ui) ui->push_char_view(this_object());
     }
 }
 
@@ -517,3 +517,66 @@ string expand_alias(string input) {
     return input;
 }
 
+private mapping stat_entry(string key, mapping label, string group) {
+    return ([ "key": key, "label": select_lang(label), "value": query_stat(key),
+              "note": query_stat_train(key) + "/" + query_stat_train_req(key), "group": group ]);
+}
+
+private mapping social_entry(string key, mapping label, string value, string group) {
+    return ([ "key": key, "label": select_lang(label), "value": value, "group": group ]);
+}
+
+// info 指令與角色面板顯示的內容（格式見 /daemon/ui_bridge_d.c）
+mixed *query_status_entries(int detail) {
+    string bg_key = query("background");
+    string bg_name = select_lang(([ "en": "Commoner", "zh-TW": "一般凡人", "zh-CN": "一般凡人" ]));
+    if (bg_key && BACKGROUND_DATA[bg_key]) bg_name = BACKGROUND_DATA[bg_key]["name"];
+
+    mixed *list = ({
+        ([ "key": "background", "label": select_lang(([ "en": "Background", "zh-TW": "身世背景", "zh-CN": "身世背景" ])), "value": bg_name ]),
+        ([ "key": "level", "label": select_lang(([ "en": "Level", "zh-TW": "等級", "zh-CN": "等级" ])), "value": query_level(),
+           "note": select_lang(([ "en": "Experience", "zh-TW": "歷練經驗", "zh-CN": "历练经验" ])) + ": " + query_exp() + " / " + query_exp_to_next() ]),
+        ([ "key": "kee", "label": _t("label_hp") + "(kee)", "value": query_kee(), "max": query_max_kee() ]),
+        ([ "key": "sen", "label": _t("label_mp") + "(sen)", "value": query_sen(), "max": query_max_sen() ]),
+        ([ "key": "sp", "label": _t("label_sp") + "(sp)", "value": query_sp(), "max": query_max_sp() ]),
+        ([ "key": "money", "label": _t("label_wealth"), "value": query_money_plain() ]),
+        ([ "key": "atk", "label": select_lang(([ "en": "Attack", "zh-TW": "攻擊力", "zh-CN": "攻击力" ])), "value": query_attack() ]),
+        ([ "key": "def", "label": select_lang(([ "en": "Defence", "zh-TW": "防禦力", "zh-CN": "防御力" ])), "value": query_defence() ])
+    });
+
+    string stats = select_lang(([ "en": "Six Attributes (training)", "zh-TW": "先天六維屬性 (鍛鍊進度)", "zh-CN": "先天六维属性 (锻炼进度)" ]));
+    list += ({
+        stat_entry("str", ([ "en": "Strength", "zh-TW": "臂力", "zh-CN": "臂力" ]), stats),
+        stat_entry("con", ([ "en": "Constitution", "zh-TW": "根骨", "zh-CN": "根骨" ]), stats),
+        stat_entry("int", ([ "en": "Insight", "zh-TW": "悟性", "zh-CN": "悟性" ]), stats),
+        stat_entry("spi", ([ "en": "Spirit", "zh-TW": "靈性", "zh-CN": "灵性" ]), stats),
+        stat_entry("dex", ([ "en": "Dexterity", "zh-TW": "靈巧", "zh-CN": "灵巧" ]), stats),
+        stat_entry("per", ([ "en": "Perception", "zh-TW": "感知", "zh-CN": "感知" ]), stats)
+    });
+
+    // 戶籍查詢第一次呼叫時會開始計算入城時間，只能在玩家主動查看時進行
+    if (!detail) return list;
+    object city_d = find_object(CITY_D);
+    if (!city_d) city_d = load_object(CITY_D);
+    mapping residency = city_d ? city_d->check_user_residency(this_object()) : ([]);
+    mapping tier = city_d ? city_d->query_social_tier(this_object()) : ([]);
+    mapping quals = query_qualifications();
+    string *held = ({});
+    if (mapp(quals)) {
+        foreach (string qk, mixed qv in quals) {
+            if (qv) held += ({ qk });
+        }
+    }
+    string social = select_lang(([ "en": "Standing and residency (able is not the same as entitled)",
+        "zh-TW": "社會資格與法統居留（會做 ≠ 有資格做）", "zh-CN": "社会资格与法统居留（会做 ≠ 有资格做）" ]));
+    list += ({
+        social_entry("tier", ([ "en": "Social tier", "zh-TW": "社會階層", "zh-CN": "社会阶层" ]),
+            (mapp(tier) && tier["tier_name"]) ? tier["tier_name"] : "一般凡人", social),
+        social_entry("residency", ([ "en": "Residency", "zh-TW": "府城戶籍", "zh-CN": "府城户籍" ]),
+            (mapp(residency) && residency["status"] == "formal_resident") ? HIG "正式立籍" NOR :
+            ((mapp(residency) && residency["msg"]) ? residency["status"] : "邊陲未立籍"), social),
+        social_entry("licence", ([ "en": "Licences", "zh-TW": "執業憑證", "zh-CN": "执业凭证" ]),
+            sizeof(held) > 0 ? HIG + implode(held, ", ") + NOR : WHT "（尚無任何行會執照或官發度牒）" NOR, social)
+    });
+    return list;
+}
