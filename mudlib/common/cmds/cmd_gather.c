@@ -1,10 +1,13 @@
-// /cmds/cmd_gather.c
-// 通用採集指令：支援環境資源採集（草藥、礦石、特殊地物）與實體物資剝取（生物屍體、資源容器）
+// /cmds/cmd_gather.c - 採集：環境資源（草藥、礦石、特殊地物）與生物屍體的物資剝取
+// 世界不覆寫本指令，由世界的資料決定能採什麼：
+//   房間 do_gather(me, arg)      房間自己處理採集，回傳非 0 即結束
+//   房間 query("can_gather_herb") 且 /daemon/world_state_d.c 有 gather_herb(me)：無參數或草藥字樣時採藥
+//   物件 do_gather(me, arg)      目標自己處理
+//   屍體 query_harvest_data() / set_harvest_data()：([ "chance": 機率, "file": 物品檔 ])
 
 inherit "/std/object";
 
 #include "/include/ansi.h"
-#include "/include/globals.h"
 
 int main(object me, string verb, string arg) {
     object here = environment(me);
@@ -18,8 +21,10 @@ int main(object me, string verb, string arg) {
 
     // 2. 常規草藥生態採集：若無參數或參數為草藥相關詞，且場景具備草藥生長能力
     if (!arg || arg == "" || arg == "herb" || arg == "草藥" || arg == "靈草" || arg == "藥草") {
-        if (here->query("can_gather_herb")) {
-            return load_object("/daemon/world_state_d.c")->gather_herb(me);
+        object herb_d = here->query("can_gather_herb") && file_size("/daemon/world_state_d.c") > 0
+            ? load_object("/daemon/world_state_d.c") : 0;
+        if (herb_d && function_exists("gather_herb", herb_d)) {
+            return herb_d->gather_herb(me);
         }
     }
 
@@ -42,7 +47,8 @@ int main(object me, string verb, string arg) {
         }
 
         // 3.2 屍體物資剝取 (Corpse Harvesting)
-        if (strsrch(object_name(target), "/std/corpse.c") != -1 || target->query("is_corpse")) {
+        if ((strsrch(object_name(target), "/std/corpse.c") != -1 || target->query("is_corpse"))
+            && function_exists("query_harvest_data", target)) {
             mapping harvest = target->query_harvest_data();
             if (!harvest || sizeof(harvest) == 0) {
                 write(select_lang(([

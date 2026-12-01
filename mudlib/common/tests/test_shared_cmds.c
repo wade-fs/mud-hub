@@ -63,6 +63,23 @@ int run_tests() {
         assert_equal(-1, run("practice", ""), "沒有 practice_skill() 的世界不登記 practice");
     }
 
+    // gather：不需要特定系統，所有世界都登記；沒有目標、找不到目標、屍體都不能出錯
+    object room = clone_object("/std/room.c");
+    move_object(player, room);
+    assert_equal(1, run("gather", ""), "gather 不帶參數只顯示用法");
+    assert_equal(1, run("gather", "不存在的東西"), "gather 找不到目標只回覆訊息");
+    if (file_size("/std/corpse.c") > 0) {
+        object corpse = clone_object("/std/corpse.c");
+        corpse->set_name("測試屍體", ({ "test corpse", "corpse" }));
+        corpse->set_harvest_data(([ "chance": 100, "file": "/std/item.c" ]));
+        move_object(corpse, room);
+        assert_equal(1, run("gather", "corpse"), "gather 可剝取屍體");
+        assert_equal(0, sizeof(corpse->query_harvest_data()), "剝取後屍體的物資清空");
+        assert_equal(1, run("gather", "corpse"), "再採一次只回覆訊息");
+        destruct(corpse);
+    }
+    destruct(room);
+
     destruct(player);
     return fail_count;
 }
