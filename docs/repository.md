@@ -1,6 +1,6 @@
 # World Repository
 
-描述**目前已實作**的行為。設計脈絡見 `phase5-repository-plan.md`。
+描述**目前已實作**的行為。
 
 用 `worldctl` 從 Git 儲存庫部署世界。**只能在伺服器主機上執行**，遊戲內與網頁沒有匯入介面。
 
