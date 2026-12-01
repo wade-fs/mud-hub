@@ -11,8 +11,8 @@ string to_chinese(string str)
 
 int is_chinese(string str)
 {
-	if( strlen(str)>=2 && str[0] > 160 && str[0] < 255 ) return 1;
-	return 0;
+	if( !stringp(str) || str == "" ) return 0;
+	return regexp(str, "^\\p{Han}+$");
 }
 
 // ── 現代版相容性 Shim ─────────────────────────────────────

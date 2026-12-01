@@ -1046,23 +1046,22 @@ int check_legal_id(string id)
 
 int check_legal_name(string name)
 {
-  int i;
+  int len;
 
-  i = strlen(name);
+  if( !stringp(name) ) return 0;
+  len = strlen(name);
 
-  if( (strlen(name) < 2) || (strlen(name) > 12 ) ) {
+  if( (len < 1) || (len > 6) ) {
     write("對不起﹐你的中文名字必須是 1 到 6 個中文字。\n");
     return 0;
   }
-  while(i--) {
-    if( name[i]<=' ' ) {
-      write("對不起﹐你的中文名字不能用控制字元。\n");
-      return 0;
-    }
-    if( i%2==0 && !is_chinese(name[i..<0]) ) {
-      write("對不起﹐請您用「中文」取名字。\n");
-      return 0;
-    }
+  if( regexp(name, "[\\x00-\\x20\\x7f]") ) {
+    write("對不起﹐你的中文名字不能用控制字元。\n");
+    return 0;
+  }
+  if( !is_chinese(name) ) {
+    write("對不起﹐請您用「中文」取名字。\n");
+    return 0;
   }
   if( member_array(name, banned_name)!=-1 ) {
     write("對不起﹐這種名字會造成其他人的困擾。\n");
