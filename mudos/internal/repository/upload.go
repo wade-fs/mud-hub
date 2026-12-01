@@ -33,6 +33,9 @@ import (
 	"mudos/internal/manifest"
 )
 
+// defaultGitMemory 依 docs/world-publishing.md 記載的實測決定
+const defaultGitMemory = 64 << 20
+
 // UploadPolicy 是上傳的限制
 type UploadPolicy struct {
 	// Limits 套用在該版本的所有檔案，不排除任何目錄
@@ -43,6 +46,8 @@ type UploadPolicy struct {
 	Timeout time.Duration
 	// ReserveFree 是抓取後磁碟仍須保留給存檔的空間；0 表示不檢查
 	ReserveFree int64
+	// GitMemory 是每個 git 程序能配置的記憶體上限（只在 Unix）；0 表示不限制
+	GitMemory int64
 
 	// 以下只供測試替換
 	host     string
@@ -59,6 +64,7 @@ func DefaultUploadPolicy() UploadPolicy {
 		MaxDownload: total + 5<<20, // 加上通訊協定與 TLS 的額外負擔
 		Timeout:     2 * time.Minute,
 		ReserveFree: 200 << 20,
+		GitMemory:   defaultGitMemory,
 		host:        repositoryHost,
 		port:        443,
 		allowed:     publicAddress,
@@ -204,6 +210,7 @@ func canonicalRepoURL(raw, host string, port uint16) (canonical, author string, 
 
 // uploadGit 以隔離的環境執行 git
 type uploadGit struct {
+	memory int64
 	work   string
 	config []string
 	env    []string
@@ -231,12 +238,19 @@ func newUploadGit(work, proxyURL string, extra []string) *uploadGit {
 			"-c", "credential.helper=",
 			"-c", "http.followRedirects=false",
 			"-c", "fetch.fsckObjects=true",
+			// git 與伺服器在同一個記憶體限制內。大檔案改用串流處理，並限制執行緒與快取
+			// （執行緒數預設依主機 CPU 數，容器的 CPU 限制不會反映在上面）
+			"-c", "core.bigFileThreshold=1m",
+			"-c", "pack.threads=1",
+			"-c", "core.deltaBaseCacheLimit=8m",
+			"-c", "core.packedGitWindowSize=8m",
+			"-c", "core.packedGitLimit=64m",
 		},
 	}
 }
 
 func (g *uploadGit) command(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append(slices.Clone(g.config), args...)...)
+	cmd := limitedGit(ctx, g.memory, append(slices.Clone(g.config), args...))
 	cmd.Env = g.env
 	cmd.Dir = g.work
 	// 逾時後子程序仍可能握著管線；代理關閉會讓它們結束
@@ -262,6 +276,9 @@ func (g *uploadGit) run(ctx context.Context, args ...string) (string, error) {
 	stdout, stderr := &limitedBuffer{max: 64 << 10}, &limitedBuffer{max: 2 << 10}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	if err := cmd.Run(); err != nil {
+		if message := stderr.String(); g.memory > 0 && strings.Contains(message, "Out of memory") {
+			return "", fmt.Errorf("%w: 解開這個儲存庫需要的記憶體超過上限（通常是因為很大的檔案，包括不在最新版本大小限制內的內容）", ErrRules)
+		}
 		return "", fmt.Errorf("git 執行失敗: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.String(), nil
@@ -422,6 +439,7 @@ func (u *Uploader) Fetch(ctx context.Context, req UploadRequest) (_ *Candidate, 
 	}
 	defer proxy.Close()
 	g := newUploadGit(work, proxy.URL(), u.Policy.extraEnv)
+	g.memory = u.Policy.GitMemory
 
 	// network 在網路步驟失敗時優先回報代理的拒絕原因
 	network := func(err error) error {

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -301,6 +302,26 @@ func TestUploadSizeAndContentLimits(t *testing.T) {
 	rejected(t, u, request(many), "檔案數超過上限")
 
 	rejected(t, g.uploader(), request(g.server.URL+"/tester/link"), "不允許符號連結")
+}
+
+// 很小的下載可能需要大量記憶體才能解開（彼此相似的大檔案以差異儲存）。
+// git 與伺服器在同一個記憶體限制內，必須由 git 自己失敗，不能等到系統終止整個服務。
+func TestUploadGitMemoryIsLimited(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the memory limit is only verified on Linux")
+	}
+	if DefaultUploadPolicy().GitMemory <= 0 {
+		t.Fatal("no default git memory limit")
+	}
+	g := newGitServer(t)
+	big := make([]byte, 96<<20)
+	_, bomb := g.publish("bomb", map[string]string{
+		"manifest.json": uploadManifest("w", consent),
+		"a.bin":         string(big), "b.bin": "x" + string(big[1:]), "c.bin": "y" + string(big[1:]),
+	})
+	u := g.uploader()
+	u.Policy.GitMemory = 48 << 20
+	rejected(t, u, request(bomb), "需要的記憶體超過上限")
 }
 
 func TestUploadNetworkIsolation(t *testing.T) {

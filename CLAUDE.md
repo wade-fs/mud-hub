@@ -41,7 +41,7 @@ make dist           # Linux / Windows 發行檔；內容取自 HEAD
 ## 部署
 
 - **`make k8s` 等於直接上線。** 它會推送 `wadefs/mud-hub` 映像並向 `1li/k8s` 發 PR；只改 `tenants/wade/` 的 PR 通過檢查後會自動合併。執行前要先得到使用者同意。
-- 唯一入口是 `https://mud.1li.tw`。限制：非 root、唯讀根檔案系統、一個 PVC 掛在 `/app/data`、記憶體上限 512Mi。
+- 唯一入口是 `https://mud.1li.tw`。限制：非 root、唯讀根檔案系統、一個 PVC 掛在 `/app/data`、記憶體上限 256Mi。
 - 部署用的 repo 在 `~/src/Simba/k8s`（`K8S_DIR`）。`origin` 的 fetch 是 `1li/k8s`，push 是 `wade/k8s`。**remote URL 內含憑證，輸出時要遮蔽。**
 - `Dockerfile.mud` 用 sed 比對 `web/index.html` 的 `<title>` 全文。改標題時要一起改。
 - GitHub Actions（`.github/workflows/build.yml`）只在推送 `v*` 標籤或手動執行時觸發；推標籤會建立公開 Release。

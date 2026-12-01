@@ -26,8 +26,8 @@ FROM alpine:latest
 
 WORKDIR /app
 
-# 安裝運行時必要的套件
-RUN apk add --no-cache libc6-compat ca-certificates
+# 安裝運行時必要的套件。git 供併入玩家世界使用（-world-uploads 非 off 時必須有）
+RUN apk add --no-cache libc6-compat ca-certificates git
 
 # 複製執行檔、統一 Web 前端與唯讀 mudlib（與 data/ 平行分離）
 COPY --from=builder /app/bin/mud /app/bin/mud
