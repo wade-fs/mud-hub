@@ -217,6 +217,13 @@ mixed process_input(string input) {
     return res;
 }
 
+// 房間清單與訊息裡的玩家以名字顯示，沒有自訂簡述時不顯示預設的「某個東西」
+string query_short() {
+    string base = ::query_short();
+    if (!base || base == "" || base == "某個東西") return query_name();
+    return base;
+}
+
 // 別人 look 這個玩家：沒有自訂描述時，列出名字與身上的裝備
 string query_long() {
     string base = ::query_long();

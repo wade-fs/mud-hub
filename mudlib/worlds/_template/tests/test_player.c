@@ -33,6 +33,8 @@ int run_tests() {
     third->do_restore();
     assert_equal(1, sizeof(all_inventory(third)), "重新登入後背包物品還原");
 
+    assert_equal(fresh->query_name(), fresh->query_short(), "房間清單裡的玩家以名字顯示");
+
     // 看別人：沒有自訂描述時顯示名字，穿著裝備時列出裝備名稱
     string desc = fresh->query_long();
     assert_true(strsrch(desc, fresh->query_name()) != -1, "look 玩家顯示名字");
