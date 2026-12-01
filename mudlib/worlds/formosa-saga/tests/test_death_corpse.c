@@ -36,11 +36,11 @@ void run_tests(object me) {
         move_object(me, room);
         int current_exp = me->query_exp();
 
-        object cmd_inv = load_object("/cmds/cmd_inventory.c");
+        object cmd_get = load_object("/cmds/cmd_get.c");
         // 確保尋找錢袋
         object bag = present("money bag", corpse);
         if (bag) {
-            cmd_inv->main(me, "get", bag->query_key_id() + " from corpse");
+            cmd_get->main(me, "get", bag->query_key_id() + " from corpse");
         }
 
         assert_equal(500, me->query_money(), "撿起錢袋後金錢應恢復");

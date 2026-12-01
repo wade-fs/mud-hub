@@ -10,8 +10,7 @@
   "rating": "general",
   "exclude_cmds": [
     "cmd_act.c",
-    "cmd_drop.c",
-    "cmd_get.c",
+    "cmd_take.c",
     "cmd_talk.c"
   ],
   "features": {

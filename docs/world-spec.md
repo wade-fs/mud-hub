@@ -130,6 +130,15 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 - 角色檔（`std/user.c`）覆寫 `common` 版本時，要 `inherit "/std/retire.c"`，並在存檔函式裡於 `query_retired()` 為真時直接返回；否則 `suicide` 不能使用，或退場的舊角色會被寫回存檔。
 - `common` 的指令需要世界目錄配置時，由世界在 `include/config.h` 定義，`common` 用 `#ifndef` 提供預設值。例如巫師不需另外授權就能 `clone` 的目錄是 `WIZARD_CLONE_PATHS`（預設對應 `_template` 的配置）。
 - 指令詞可以有各語言的版本：指令實作 `mapping query_localized_verbs()`，回傳 `([ 原指令詞: ([ 語言: 詞 ]) ])`。任何語言的詞都能輸入，`main()` 收到的是原指令詞；指令清單與 `help` 只列玩家語言的詞。
+- 物品指令分成多個檔案，世界可個別用 `exclude_cmds` 排除：`cmd_inventory.c`（`inventory`、`i`、`wear`、`wield`、`remove`）、`cmd_get.c`、`cmd_take.c`（`get` 的同義詞）、`cmd_drop.c`、`cmd_give.c`、`cmd_appraise.c`（`appraise`、`identify`）。說明只列出該世界登記了的 `give`、`appraise`。
+- 物品指令向角色取得下列內容，角色沒有實作就不顯示或不支援：
+  - `string query_inventory_summary()`：`inventory` 清單下方的文字（負重、財富等），不需要時回傳空字串。
+  - `string query_overweight_message()`：超重時的說明；沒有時顯示一般的背包已滿訊息。
+  - `string query_value_text(int amount)`：`appraise` 的價值寫法。
+  - `int equip(object item)`、`unequip_slot()`、`query_equip()`：`wear`、`wield`、`remove` 需要。沒有 `equip()` 時回覆沒有裝備系統。
+  - `void refresh_equipment()`：`drop`、`give` 之後呼叫，卸下已不在身上的裝備。
+- JSON 裝備範例見 `_template/items/`：`item_type` 為 `weapon` 或 `armour`，部位與數值寫在 `props`（`slot`、`attack`、`defence`、`slot_name`）。
+- `common/std/user.c` 不保存背包與裝備，重新登入後物品會消失；需要保存的世界要自行實作。
 - 玩家說話時，同房間的 NPC 由 `catch_tell` 收到 `名字 說：「內容」`（`std/npc.c` 依這個格式解析關鍵字與任務口令）。NPC 的延遲回話（`call_out`）沒有目前玩家，因此 NPC 之間不會互相觸發。
 - 檔案可以搬進 Common 的條件：它繼承、引用、載入的每個檔案也都在 Common，而且沒有寫死世界內容的路徑。
 - 世界差異放在世界自己的 `include/*.h`、`data/` 與 manifest：Common 的程式 `#include` 時會先查 World 層。

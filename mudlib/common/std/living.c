@@ -59,6 +59,10 @@ void recalc_stats() {
     max_sp = 30 + stat_dex * 2 + level * 5;
     attack  = stat_str * 2 + level * 3;
     defence = stat_con + level * 2;
+    if (equip_weapon) attack += equip_weapon->query_attack();
+    foreach (object armour in ({ equip_head, equip_body, equip_hands, equip_feet, equip_shield })) {
+        if (armour) defence += armour->query_defence();
+    }
     if (hp > max_hp) hp = max_hp;
     if (mp > max_mp) mp = max_mp;
     if (sp > max_sp) sp = max_sp;
@@ -88,6 +92,88 @@ void create() {
     mp = max_mp;
     sp = max_sp;
 }
+
+// ── 裝備 ────────────────────────────────────────────────
+// 世界的角色有 equip() 才能使用 wear / wield / remove
+int equip(object item) {
+    if (!item) return 0;
+    string slot = item->query_slot();
+    if (slot == SLOT_WEAPON)      equip_weapon = item;
+    else if (slot == SLOT_HEAD)   equip_head   = item;
+    else if (slot == SLOT_BODY)   equip_body   = item;
+    else if (slot == SLOT_HANDS)  equip_hands  = item;
+    else if (slot == SLOT_FEET)   equip_feet   = item;
+    else if (slot == SLOT_SHIELD) equip_shield = item;
+    else return 0;
+    recalc_stats();
+    return 1;
+}
+
+int unequip_slot(string slot) {
+    if (slot == SLOT_WEAPON)      equip_weapon = 0;
+    else if (slot == SLOT_HEAD)   equip_head   = 0;
+    else if (slot == SLOT_BODY)   equip_body   = 0;
+    else if (slot == SLOT_HANDS)  equip_hands  = 0;
+    else if (slot == SLOT_FEET)   equip_feet   = 0;
+    else if (slot == SLOT_SHIELD) equip_shield = 0;
+    else return 0;
+    recalc_stats();
+    return 1;
+}
+
+object query_equip(string slot) {
+    if (slot == SLOT_WEAPON) return equip_weapon;
+    if (slot == SLOT_HEAD)   return equip_head;
+    if (slot == SLOT_BODY)   return equip_body;
+    if (slot == SLOT_HANDS)  return equip_hands;
+    if (slot == SLOT_FEET)   return equip_feet;
+    if (slot == SLOT_SHIELD) return equip_shield;
+    return 0;
+}
+
+// 物品離開身上（丟下、交給別人）後，卸下已經不在背包裡的裝備
+void refresh_equipment() {
+    object *inv = all_inventory(this_object());
+    foreach (string slot in ({ SLOT_WEAPON, SLOT_HEAD, SLOT_BODY, SLOT_HANDS, SLOT_FEET, SLOT_SHIELD })) {
+        object worn = query_equip(slot);
+        if (worn && member_array(worn, inv) == -1) unequip_slot(slot);
+    }
+}
+
+// ── 物品指令向角色取得的顯示內容 ─────────────────────────
+string money_text(int amount) {
+    object sd = find_object("/daemon/schema_d.c");
+    if (!sd) sd = load_object("/daemon/schema_d.c");
+    if (sd) return sd->format_money(amount);
+    return amount + " 元";
+}
+
+// inventory 清單下方的內容
+string query_inventory_summary() {
+    int cur_w = query_contents_weight();
+    int max_w = query_max_weight();
+    int count = sizeof(all_inventory(this_object()));
+    string cur_kg = sprintf("%d.%02d", cur_w / 1000, (cur_w % 1000) / 10);
+    string max_kg = sprintf("%d.%d", max_w / 1000, (max_w % 1000) / 100);
+    string line = select_lang(([
+        "en":    "  -- Load: %dg / %dg (%skg / %skg)  Items: %d / %d --\n",
+        "zh-TW": "  ── 負重：%dg / %dg (%skg / %skg)  件數：%d / %d ──\n",
+        "zh-CN": "  ── 负重：%dg / %dg (%skg / %skg)  件数：%d / %d ──\n"
+    ]));
+    return sprintf(line, cur_w, max_w, cur_kg, max_kg, count, query_max_items())
+        + select_lang(([ "en": "Money: ", "zh-TW": "財富：", "zh-CN": "财富：" ])) + money_text(money_balance) + "\n";
+}
+
+string query_overweight_message() {
+    return select_lang(([
+        "en":    "It is too heavy; you cannot carry any more.",
+        "zh-TW": "這件物品太重了，你的負重已達上限，拿不動了。",
+        "zh-CN": "这件物品太重了，你的负重已达上限，拿不动了。"
+    ]));
+}
+
+// appraise 顯示的價值寫法
+string query_value_text(int amount) { return money_text(amount); }
 
 // ── 指令處理 ────────────────────────────────────────────
 int process_input(string input) {
@@ -133,6 +219,9 @@ int  query_defence()         { return defence; }
 int  query_money()           { return money_balance; }
 void set_money(int v)        { money_balance = v; }
 void add_money(int v)        { money_balance += v; }
+void gain_potential(int v)   { if (v > 0) potential += v; }
+int  query_potential()       { return potential; }
+object query_leader()        { return leader; }
 int  query_exp()             { return exp; }
 int  query_in_combat()       { return in_combat; }
 void set_in_combat(int v)    { in_combat = v; }

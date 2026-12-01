@@ -38,7 +38,8 @@ void run_tests(object me) {
     assert_true(member_array("/clone/", wizard_paths) != -1 && member_array("/rooms/", wizard_paths) == -1,
                 "巫師可 clone 的目錄取自世界的 config.h");
     assert_equal("/cmds/cmd_ask.c", cmap["ask"], "ask 應保留 forgotten-space 的 cmd_ask.c");
-    assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 forgotten-space 的 cmd_inventory.c");
+    assert_true(cmap["get"] == "/cmds/cmd_get.c" && cmap["give"] == "/cmds/cmd_give.c" && cmap["appraise"] == "/cmds/cmd_appraise.c" && !cmap["take"],
+                "物品指令使用 common 的版本");
 
     // 4. schema_d 載入三維道統、大荒通寶與屬性公式
     object sd = load_object(SCHEMA_D);

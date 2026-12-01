@@ -6,6 +6,7 @@
   "exits": {
     "north": "/rooms/courtyard"
   },
+  "items_spawn": ["/items/wooden_sword", "/items/cloth_robe"],
   "flags": {
     "no_combat": 1
   },

@@ -1,0 +1,16 @@
+{
+  "type": "item",
+  "id": "robe",
+  "id_list": ["robe", "cloth robe", "布衣"],
+  "name": "布衣",
+  "short": "一件厚實的布衣",
+  "long": "旅人常穿的厚布衣，多少能擋些磕碰。穿戴方式：wear robe\n",
+  "item_type": "armour",
+  "value": 20,
+  "weight": 800,
+  "props": {
+    "slot": "body",
+    "slot_name": "身體",
+    "defence": 2
+  }
+}

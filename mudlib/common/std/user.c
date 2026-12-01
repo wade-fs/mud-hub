@@ -135,6 +135,7 @@ int do_restore() {
     string sf = query_save_file();
     if (file_size(sf + ".o") > 0) {
         restore_object(sf);
+        recalc_stats(); // 裝備物件不存檔，衍生數值要依目前裝備重算
         return 1;
     }
     return 0;

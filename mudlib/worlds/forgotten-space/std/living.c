@@ -444,6 +444,21 @@ int use_mp(int amount) {
 }
 
 // ── 裝備管理 ───────────────────────────────────────────────
+// inventory 清單下方顯示負重；背包是空的時候不顯示
+string query_inventory_summary() {
+    int cur_cnt = sizeof(all_inventory(this_object()));
+    if (cur_cnt == 0) return "";
+    int cur_w = query_contents_weight();
+    int max_w = query_max_weight();
+    int max_cnt = query_max_items();
+    string cur_kg = sprintf("%d.%02d", cur_w / 1000, (cur_w % 1000) / 10);
+    string max_kg = sprintf("%d.%d", max_w / 1000, (max_w % 1000) / 100);
+    return sprintf("  ── 負重：%dg / %dg (%skg / %skg)  件數：%d / %d ──\n",
+                   cur_w, max_w, cur_kg, max_kg, cur_cnt, max_cnt);
+}
+
+string query_overweight_message() { return "這件物品太重了，你的負重已達上限，拿不動了。"; }
+
 int equip(object item) {
     if (!item) { return 0; }
     string slot = item->query_slot();

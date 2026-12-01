@@ -1,0 +1,15 @@
+{
+  "type": "item",
+  "id": "sword",
+  "id_list": ["sword", "wooden sword", "木劍"],
+  "name": "木劍",
+  "short": "一把練習用的木劍",
+  "long": "削得相當平整的木劍，握柄纏著舊布條。裝備方式：wield sword\n",
+  "item_type": "weapon",
+  "value": 25,
+  "weight": 1200,
+  "props": {
+    "slot": "weapon",
+    "attack": 3
+  }
+}

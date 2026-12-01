@@ -39,8 +39,9 @@ void run_tests(object me) {
     string *wizard_paths = load_object("/cmds/admin/cmd_clone.c")->query_wizard_paths();
     assert_true(member_array("/area/", wizard_paths) != -1 && member_array("/rooms/", wizard_paths) == -1 && member_array("/clone/", wizard_paths) == -1,
                 "巫師可 clone 的目錄取自世界的 config.h");
-    assert_equal("/cmds/cmd_inventory.c", cmap["get"], "get 應保留 formosa-saga 的 cmd_inventory.c");
-    assert_equal("/cmds/cmd_inventory.c", cmap["drop"], "drop 應保留 formosa-saga 的 cmd_inventory.c");
+    assert_true(cmap["get"] == "/cmds/cmd_get.c" && cmap["drop"] == "/cmds/cmd_drop.c" && cmap["wield"] == "/cmds/cmd_inventory.c",
+                "物品指令使用 common 的版本");
+    assert_true(!cmap["give"] && !cmap["appraise"] && !cmap["take"], "formosa-saga 沒有 give、appraise、take");
 
     // 離線清理要釋放 Web IDE 的檔案鎖（鎖由 /secure/ide_d 管理）
     object ide_d = load_object("/secure/ide_d.c");
