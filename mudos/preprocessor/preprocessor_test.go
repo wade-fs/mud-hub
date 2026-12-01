@@ -68,3 +68,35 @@ func TestIncludeChrootViolation(t *testing.T) {
 		t.Fatalf("expected chroot violation error for ../../outside.h")
 	}
 }
+
+// 被忽略的條件區塊裡的 #define、#undef 不可生效：
+// 世界先定義的值要能蓋過 common 用 #ifndef 提供的預設值
+func TestSkippedBlocksDoNotChangeMacros(t *testing.T) {
+	pp := New(t.TempDir())
+	out, err := pp.Process("/t.c", `#define KEEP 1
+#define GONE 1
+#ifndef KEEP
+#define KEEP 2
+#undef GONE
+#define LONG 1 + \
+    2
+#endif
+#ifdef MISSING
+#define NEVER 1
+#else
+#define CHOSEN 1
+#endif
+int a = KEEP;
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "int a = 1;") {
+		t.Errorf("default overrode the earlier definition:\n%s", out)
+	}
+	for name, want := range map[string]bool{"KEEP": true, "GONE": true, "CHOSEN": true, "NEVER": false, "LONG": false} {
+		if _, ok := pp.Macros[name]; ok != want {
+			t.Errorf("%s defined = %v, want %v", name, ok, want)
+		}
+	}
+}

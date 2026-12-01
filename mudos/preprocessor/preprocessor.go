@@ -426,6 +426,13 @@ func (p *Preprocessor) processInternal(filename, input string, depth int) (strin
 			continue
 		}
 
+		// 如果目前在忽略區塊內，直接塞入空行 (保留行號)。
+		// 必須在處理 #define / #undef 之前，否則被忽略的定義仍會生效
+		if isSkipping() {
+			output.WriteString("\n")
+			continue
+		}
+
 		// ==========================================
 		// 2. 處理巨集定義 (#define, #undef) 與 #pragma
 		// ==========================================
@@ -518,12 +525,6 @@ func (p *Preprocessor) processInternal(filename, input string, depth int) (strin
 			p.Macros[name] = Macro{Name: name, Args: args, Body: body}
 
 			// fmt.Printf("DEBUG: Defined macro %s = %s\n", name, body)
-			output.WriteString("\n")
-			continue
-		}
-
-		// 如果目前在忽略區塊內，直接塞入空行 (保留行號)
-		if isSkipping() {
 			output.WriteString("\n")
 			continue
 		}
