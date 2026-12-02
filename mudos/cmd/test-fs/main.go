@@ -376,6 +376,28 @@ func run() error {
 	}
 	log.Println("✅ 建角完成並存檔！")
 
+	// 玩家可控制的參數不能被接成檔案路徑：help 會讀到別人的存檔（密碼雜湊、email），
+	// cmd 會執行巫師與管理者的指令檔
+	if err := sendMsg(conn2, "help ../../../data/login/t/testuser.o"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "沒有針對", 5*time.Second); !ok {
+		return fmt.Errorf("help 允許用 ../ 讀取任意檔案")
+	}
+	if err := sendMsg(conn2, "cmd ../../../../cmds/adm/banned_ip"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "沒有這樣指令", 5*time.Second); !ok {
+		return fmt.Errorf("cmd 允許用 ../ 執行任意指令檔")
+	}
+	if err := sendMsg(conn2, "help help"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "help <主題>", 5*time.Second); !ok {
+		return fmt.Errorf("一般的 help 主題不能用了")
+	}
+	log.Println("✅ help / cmd 擋下路徑穿越！")
+
 	// 6. 測試英文 wade 受保護
 	conn3, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
 	if err != nil {

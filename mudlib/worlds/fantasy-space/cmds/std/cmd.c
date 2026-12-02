@@ -10,6 +10,9 @@ int main(object me,string arg)
 	if (!arg) return notify_fail ("啊? 你要什麼命令?\n");
 	if(sscanf(arg,"%s %s",cmds,str)!=2)
 		cmds=arg;
+	// 指令名稱會被接成物件路徑，不可含目錄符號（否則玩家能執行任何指令檔，例如巫師、管理者指令）
+	if (str_contains(cmds, "/") || str_contains(cmds, ".."))
+		return notify_fail("沒有這樣指令。\n");
 	file="/daemon/class/normal/cmds/"+cmds;
 	if(file_size(file+".c")>0)
 		return file->main(me,str);

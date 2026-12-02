@@ -23,6 +23,10 @@ int main(object me, string arg)
     return 1;
   }
 
+  // 主題名稱會被接成檔案路徑，不可含目錄符號（否則能讀到任何檔案、呼叫任何物件）
+  if( str_contains(arg, "/") || str_contains(arg, "..") )
+    return notify_fail("沒有針對這項主題的說明文件。\n");
+
   // 增加職業指令 help 
 	file="/daemon/class/normal/cmds/"+arg;
 	if(file_size(file+".c")>0)
