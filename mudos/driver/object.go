@@ -142,6 +142,7 @@ func (d *Driver) loadObjectInternal(filename string) (*object.LPCObject, bool, e
 	d.mu.Unlock()
 
 	d.SetupEfuns(lpcObj)
+	d.assignUID(lpcObj, filename)
 	env.Set("__file__", &object.String{Value: filename})
 
 	// 🚀 [修正] 兩階段初始化：第一階段先處理繼承、函式宣告與變數名稱 (Hoisting)
@@ -229,6 +230,7 @@ func (d *Driver) CloneObject(filename string) (*object.LPCObject, error) {
 	d.mu.Unlock()
 
 	d.SetupEfuns(clone)
+	d.assignUID(clone, filename)
 	for k, v := range blueprint.Vars.GetAll() {
 		if _, isBuiltin := v.(*object.Builtin); isBuiltin {
 			continue

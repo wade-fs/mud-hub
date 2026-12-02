@@ -396,6 +396,11 @@ Efuns       Environment // 🚀 新增：原始 Efun 表 (用於 efun:: 呼叫)
 	LastActivity int64 // 最後活動時間 (Unix Timestamp)
 
 	ShadowedObject *LPCObject // 🚀 Shadowed 物件
+
+	// UID、EUID 只在舊版權限模型（manifest 的 engine.legacy_uid）使用。
+	// UID 由 master 的 creator_file() 決定，EUID 由物件自己 seteuid() 取得；空字串表示 0。
+	UID  string
+	EUID string
 	}
 
 // TokenType implements Object interface

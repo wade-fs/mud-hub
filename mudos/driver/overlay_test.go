@@ -386,3 +386,174 @@ mixed run() {
 		t.Error("code directory was written")
 	}
 }
+
+// /log 下的記錄檔達到上限就換新檔，舊的留成 .1，磁碟用量有上限。
+func TestLogFilesAreRotated(t *testing.T) {
+	worldDir, commonDir := setupOverlayDirs(t)
+	dataDir := t.TempDir()
+	writeTestFile(t, filepath.Join(commonDir, "master.c"), `
+mixed valid_read(string path, object user, string func) { return 1; }
+mixed valid_write(string path, object user, string func) { return 1; }
+void create() {}
+`)
+	writeTestFile(t, filepath.Join(commonDir, "cmds", "tester.c"), `
+void spam(int n) { for (int i = 0; i < n; i++) write_file("/log/test/spam", "0123456789\n"); }
+void other() { write_file("/data/notalog", "0123456789\n"); }
+`)
+	d := New(DriverConfig{MudLibPath: worldDir, CommonPath: commonDir, DataPath: dataDir, MasterFile: "/master.c", LogMaxBytes: 100})
+	if err := d.Start(); err != nil {
+		t.Fatalf("driver start: %v", err)
+	}
+	defer d.Stop()
+	tester, err := d.LoadObject("/cmds/tester.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.CallFunction(tester, "spam", []object.Object{&object.Integer{Value: 25}})
+
+	logDir := filepath.Join(dataDir, "log", "test")
+	cur, err1 := os.Stat(filepath.Join(logDir, "spam"))
+	old, err2 := os.Stat(filepath.Join(logDir, "spam.1"))
+	if err1 != nil || err2 != nil {
+		t.Fatalf("expected spam and spam.1: %v %v", err1, err2)
+	}
+	if cur.Size() > 110 || old.Size() > 110 {
+		t.Errorf("log files grew past the limit: current=%d backup=%d", cur.Size(), old.Size())
+	}
+	if ents, _ := os.ReadDir(logDir); len(ents) != 2 {
+		t.Errorf("only one backup should be kept, found %d files", len(ents))
+	}
+}
+
+// 舊版相容：mudos_compat 開啟時，比對成功的 %* 也算進回傳值；預設維持只算有接收變數的轉換。
+func TestMudOSCompatSscanfIsOptIn(t *testing.T) {
+	run := func(flag bool) []string {
+		worldDir, commonDir := setupOverlayDirs(t)
+		writeTestFile(t, filepath.Join(commonDir, "master.c"), "void create() {}\n")
+		writeTestFile(t, filepath.Join(commonDir, "cmds", "tester.c"), `
+mixed run() {
+    int v;
+    return ({ sscanf("/data/x", "/data/%*s"), sscanf("/etc/x", "/data/%*s"),
+              sscanf("prefix#123", "%*s#%d", v), sscanf("12", "%d", v) });
+}
+`)
+		d := New(DriverConfig{MudLibPath: worldDir, CommonPath: commonDir, MasterFile: "/master.c", MudOSCompat: flag})
+		if err := d.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer d.Stop()
+		tester, err := d.LoadObject("/cmds/tester.c")
+		if err != nil {
+			t.Fatal(err)
+		}
+		arr, ok := d.CallFunction(tester, "run", nil).(*object.Array)
+		if !ok {
+			t.Fatal("run() did not return an array")
+		}
+		var out []string
+		for _, e := range arr.Elements {
+			out = append(out, e.Inspect())
+		}
+		return out
+	}
+	if got := strings.Join(run(false), ","); got != "0,0,1,1" {
+		t.Errorf("default semantics changed: %s", got)
+	}
+	if got := strings.Join(run(true), ","); got != "1,0,2,1" {
+		t.Errorf("legacy semantics: %s", got)
+	}
+}
+
+// mudos_compat：explode 略過開頭的分隔符號；預設維持原樣。
+func TestMudOSCompatExplodeIsOptIn(t *testing.T) {
+	run := func(flag bool) string {
+		worldDir, commonDir := setupOverlayDirs(t)
+		writeTestFile(t, filepath.Join(commonDir, "master.c"), "void create() {}\n")
+		writeTestFile(t, filepath.Join(commonDir, "cmds", "tester.c"), `
+mixed run() { return ({ sizeof(explode("/adm/x", "/")), explode("/adm/x", "/")[0], sizeof(explode("a/b", "/")), sizeof(explode("///", "/")), file_name(this_object()), base_name(this_object()) }); }
+`)
+		d := New(DriverConfig{MudLibPath: worldDir, CommonPath: commonDir, MasterFile: "/master.c", MudOSCompat: flag})
+		if err := d.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer d.Stop()
+		tester, _ := d.LoadObject("/cmds/tester.c")
+		arr, ok := d.CallFunction(tester, "run", nil).(*object.Array)
+		if !ok {
+			t.Fatal("run() did not return an array")
+		}
+		var out []string
+		for _, e := range arr.Elements {
+			out = append(out, e.Inspect())
+		}
+		return strings.Join(out, ",")
+	}
+	if got := run(false); got != `3,"",2,4,"/cmds/tester.c","/cmds/tester.c"` {
+		t.Errorf("default explode changed: %s", got)
+	}
+	if got := run(true); got != `2,"adm",2,0,"/cmds/tester","/cmds/tester"` {
+		t.Errorf("mudos_compat explode: %s", got)
+	}
+}
+
+// mudos_compat 的 uid/euid：uid 來自 master 的 creator_file()，euid 要 seteuid()，
+// seteuid 受 valid_seteuid 管，export_uid 把 euid 交給別的物件。
+func TestMudOSCompatUIDModel(t *testing.T) {
+	worldDir, commonDir := setupOverlayDirs(t)
+	writeTestFile(t, filepath.Join(commonDir, "master.c"), `
+string creator_file(string file) {
+    if (file == "/cmds/boss") return "Root";
+    if (file == "/cmds/clerk") return "clerk";
+    return "nobody";
+}
+int valid_seteuid(object ob, string uid) { return uid == getuid(ob) || getuid(ob) == "Root"; }
+void create() {}
+`)
+	writeTestFile(t, filepath.Join(commonDir, "cmds", "boss.c"), `
+mixed run(object other) {
+    mixed r = ({ getuid(), geteuid() });
+    r += ({ seteuid("Root") });
+    r += ({ seteuid("stranger") });
+    r += ({ geteuid() });
+    r += ({ export_uid(other), getuid(other) });
+    return r;
+}
+`)
+	writeTestFile(t, filepath.Join(commonDir, "cmds", "clerk.c"), `
+mixed run() { return ({ getuid(), seteuid("Root"), geteuid(), seteuid(getuid()), geteuid(), seteuid(0), geteuid() }); }
+mixed exporter(object o) { return ({ export_uid(o) }); }
+`)
+	d := New(DriverConfig{MudLibPath: worldDir, CommonPath: commonDir, MasterFile: "/master.c", MudOSCompat: true})
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Stop()
+	boss, err1 := d.LoadObject("/cmds/boss.c")
+	clerk, err2 := d.LoadObject("/cmds/clerk.c")
+	if err1 != nil || err2 != nil {
+		t.Fatalf("load: %v %v", err1, err2)
+	}
+	inspect := func(o object.Object) string {
+		arr, ok := o.(*object.Array)
+		if !ok {
+			t.Fatalf("not an array: %v", o)
+		}
+		var out []string
+		for _, e := range arr.Elements {
+			out = append(out, e.Inspect())
+		}
+		return strings.Join(out, ",")
+	}
+	// clerk 不是 root：只能成為自己；euid 一開始是 0
+	if got := inspect(d.CallFunction(clerk, "run", nil)); got != `"clerk",0,0,1,"clerk",1,0` {
+		t.Errorf("clerk: %s", got)
+	}
+	// boss 的 uid 是 Root：什麼都可以成為；export_uid 把 euid 交給 clerk
+	if got := inspect(d.CallFunction(boss, "run", []object.Object{clerk})); got != `"Root",0,1,1,"stranger",1,"stranger"` {
+		t.Errorf("boss: %s", got)
+	}
+	// 沒有 euid 的物件不能 export_uid
+	if got := inspect(d.CallFunction(clerk, "exporter", []object.Object{boss})); got != `0` {
+		t.Errorf("export without euid: %s", got)
+	}
+}

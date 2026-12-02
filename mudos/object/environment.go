@@ -3,6 +3,9 @@ package object
 import "sync"
 
 // Environment associates values with variable names.
+// SscanfCountsSkippedVar 存在物件環境裡時，sscanf 的回傳值會把 %* 略過的轉換也算進去
+const SscanfCountsSkippedVar = "__sscanf_counts_skipped"
+
 type Environment interface {
 	Get(name string) (Object, bool)
 	GetMust(name string) Object // 🚀 新增：取得變數，若不存在則拋出 Panic

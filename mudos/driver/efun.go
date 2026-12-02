@@ -111,6 +111,10 @@ func (d *Driver) SetupEfuns(obj *object.LPCObject) {
 	d.registerFederationEfuns(obj)
 	d.registerPlatformEfuns(obj)
 	d.registerEmailEfuns(obj)
+	if d.Config.MudOSCompat {
+		// evalSscanf 看這個變數決定要不要把 %* 算進回傳值
+		obj.Vars.Set(object.SscanfCountsSkippedVar, &object.Integer{Value: 1})
+	}
 	d.registerBufferEfuns(obj)
 	d.registerBitEfuns(obj)
 	d.registerWizardEfuns(obj)

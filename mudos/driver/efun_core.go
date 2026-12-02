@@ -600,6 +600,21 @@ func (d *Driver) registerFindLivingEfun(obj *object.LPCObject) {
 }
 
 func (d *Driver) registerSecurityEfuns(obj *object.LPCObject) {
+	if d.Config.MudOSCompat {
+		d.registerMudOSUIDEfuns(obj)
+	} else {
+		d.registerStubUIDEfuns(obj)
+	}
+
+	// 語法: object master()
+	obj.Vars.Set("master", &object.Builtin{
+		Fn: func(args ...object.Object) object.Object {
+			return d.MasterObject
+		},
+	})
+}
+
+func (d *Driver) registerStubUIDEfuns(obj *object.LPCObject) {
 	// 語法: string getuid(object ob)
 	obj.Vars.Set("getuid", &object.Builtin{
 		Fn: func(args ...object.Object) object.Object {
@@ -643,13 +658,6 @@ func (d *Driver) registerSecurityEfuns(obj *object.LPCObject) {
 	obj.Vars.Set("export_uid", &object.Builtin{
 		Fn: func(args ...object.Object) object.Object {
 			return &object.Integer{Value: 1}
-		},
-	})
-
-	// 語法: object master()
-	obj.Vars.Set("master", &object.Builtin{
-		Fn: func(args ...object.Object) object.Object {
-			return d.MasterObject
 		},
 	})
 }

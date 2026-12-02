@@ -19,9 +19,13 @@
 | `features` | 選填 | 物件，值可為任意 JSON。Gateway 只解讀 `platform_auth: true`（支援平台帳號，見 `platform-accounts.md`）；網頁用部分鍵控制面板（見下方） |
 | `i18n_overrides` | 選填 | `語系 → 鍵 → 字串` |
 | `start_room` | 選填 | 由 `common/std/login.c` 使用（`validate_world.py` 要求必填） |
-| `engine` | 選填 | 舊版 mudlib（`fantasy-space`）用的直譯器選項，**只有內建世界採用，上傳世界忽略**；全省略時與先前行為相同。欄位：`master`、`simul_efun`（世界內的絕對路徑，不可含 `..`）、`global_include`、`strip_modifiers`（移除 static、varargs、nomask）、`heartbeat_ms`（0 或 100–60000）、`cleanup_minutes`（0–1440）、`no_common`（不疊上 `mudlib/common`）、`writable_paths`（見下）。每個世界各自生效，不影響其他世界 |
+| `engine` | 選填 | 舊版 mudlib（`fantasy-space`）用的直譯器選項，**只有內建世界採用，上傳世界忽略**；全省略時與先前行為相同。欄位：`master`、`simul_efun`（世界內的絕對路徑，不可含 `..`）、`global_include`、`strip_modifiers`（移除 static、varargs、nomask）、`heartbeat_ms`（0 或 100–60000）、`cleanup_minutes`（0–1440）、`no_common`（不疊上 `mudlib/common`）、`writable_paths`、`mudos_compat`（見下）。每個世界各自生效，不影響其他世界 |
 
 **`engine.writable_paths`**：正式環境的世界目錄是唯讀的，只有 `/data`、`/log` 導向資料目錄。舊版 mudlib 把少數記錄檔寫在世界目錄裡（例如 fantasy-space 的 `/adm/etc/banned_ip`、`/open/death/death_record`），把這些路徑前綴列在這裡，寫入就改存到資料目錄的 `_world/` 之下；讀取時先看到那裡的內容，沒有才讀世界目錄原有的檔案。每一項必須是乾淨的絕對路徑，不能是 `/`、`/data`、`/log` 或它們之下的路徑，最多 32 項。程式碼目錄不要列進來。這個選項只有內建世界採用。
+
+**`engine.mudos_compat`**：給依舊版 MudOS 寫成的 mudlib（fantasy-space）用，開啟後：`sscanf` 的回傳值把 `%*` 略過的轉換也算進去（舊程式拿 `sscanf(file, "/data/%*s")` 當路徑判斷）；`explode` 略過字串開頭的分隔符號（`explode("/adm/x", "/")` 得到 `({"adm", "x"})`）；`file_name()`／`base_name()` 不帶 `.c`；啟用 uid/euid 權限模型（物件建立時由 master 的 `creator_file()` 決定 uid，`seteuid()` 要經過 master 的 `valid_seteuid()`，`export_uid()` 把自己的 euid 交給別的物件）。沒有開啟時，`getuid`／`geteuid` 是簡化版（`/adm/` 下是 root，其餘一律 `"User"`），`seteuid` 與 `export_uid` 不做事。
+
+**記錄檔大小**：`/log` 下的記錄檔（`write_file` 附加寫入）達到 2 MiB 就改名為 `<檔名>.1`（覆蓋舊的備份）再重新開始，每個記錄檔最多佔用 4 MiB。
 
 其他欄位（如 `exclude_cmds`、`custom_fields`）屬於 MudLib 或工具，Gateway 忽略但不拒絕。
 

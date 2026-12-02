@@ -201,6 +201,9 @@ func (d *Driver) registerEnvironmentEfuns(obj *object.LPCObject) {
 			if pos := strings.Index(name, "#"); pos != -1 {
 				name = name[:pos]
 			}
+			if d.Config.MudOSCompat {
+				name = strings.TrimSuffix(name, ".c") // 舊版 MudOS 的物件名稱沒有 .c
+			}
 			return &object.String{Value: name}
 		},
 	})
@@ -523,6 +526,9 @@ func (d *Driver) registerLifecycleEfuns(obj *object.LPCObject) {
 				if t, ok := args[0].(*object.LPCObject); ok {
 					target = t
 				}
+			}
+			if d.Config.MudOSCompat {
+				return &object.String{Value: strings.TrimSuffix(target.Filename, ".c")}
 			}
 			return &object.String{Value: target.Filename}
 		},

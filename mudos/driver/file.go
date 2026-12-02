@@ -301,3 +301,23 @@ func (d *Driver) formatParserErrors(filename string, errors []string) error {
 	}
 	return fmt.Errorf("%s", sb.String())
 }
+
+const defaultLogMaxBytes = 2 << 20
+
+// rotateLog 在記錄檔太大時把它換成新檔。記錄只是輔助資料，輪替失敗不影響寫入。
+func (d *Driver) rotateLog(p confine.Path) {
+	limit := d.Config.LogMaxBytes
+	if limit < 0 {
+		return
+	}
+	if limit == 0 {
+		limit = defaultLogMaxBytes
+	}
+	info, err := p.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() < limit {
+		return
+	}
+	backup := confine.Path{Base: p.Base, Rel: p.Rel + ".1"}
+	_ = backup.Remove()
+	_ = p.Rename(backup)
+}

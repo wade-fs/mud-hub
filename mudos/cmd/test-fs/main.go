@@ -114,8 +114,7 @@ func run() error {
 		resolvedBin = filepath.Join(absRoot, resolvedBin)
 	}
 
-	cmd := exec.Command(
-		resolvedBin,
+	args := []string{
 		"-platform-auth=false",
 		// 認證碼印在伺服器記錄，不寄真的信（-env-file 指向空檔，避免讀到本機 .env 的 SMTP 設定）
 		"-email-dev", "-env-file", "/dev/null",
@@ -125,44 +124,53 @@ func run() error {
 		"-master", "/adm/obj/master.c",
 		"-port", *port,
 		"-legacy",
-	)
-	cmd.Dir = absRoot
+	}
 
-	// 為了能觀察內部錯誤，我們捕獲輸出
-	// 標準輸出與錯誤輸出併成一條：Go 的 log 寫在標準錯誤，認證碼就在那裡
-	pr, pw, err := os.Pipe()
+	// launch 啟動伺服器。標準輸出與錯誤輸出併成一條：Go 的 log 寫在標準錯誤，認證碼就在那裡。
+	launch := func() (*exec.Cmd, error) {
+		c := exec.Command(resolvedBin, args...)
+		c.Dir = absRoot
+		pr, pw, err := os.Pipe()
+		if err != nil {
+			return nil, err
+		}
+		c.Stdout, c.Stderr = pw, pw
+		if err := c.Start(); err != nil {
+			pr.Close()
+			pw.Close()
+			return nil, fmt.Errorf("無法啟動伺服器: %w", err)
+		}
+		pw.Close() // 子程序持有寫入端；這裡關掉，伺服器結束時讀取端才會收到 EOF
+		go func() {
+			defer pr.Close()
+			scanner := bufio.NewScanner(pr)
+			for scanner.Scan() {
+				line := scanner.Text()
+				fmt.Fprintln(os.Stderr, line)
+				if m := codeLine.FindStringSubmatch(line); m != nil {
+					codes.set(m[1], m[2])
+				}
+				if strings.Contains(line, "RUNTIME ERROR") || strings.Contains(line, "panic") || strings.Contains(line, "致命錯誤") {
+					fmt.Printf("\n🔥 [SERVER ERROR]: %s\n", line)
+				}
+			}
+		}()
+		return c, nil
+	}
+	stop := func(c *exec.Cmd) {
+		if c != nil && c.Process != nil {
+			_ = c.Process.Kill()
+			_ = c.Wait()
+		}
+	}
+
+	cmd, err := launch()
 	if err != nil {
 		return err
 	}
-	defer pr.Close()
-	cmd.Stdout, cmd.Stderr = pw, pw
-
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("無法啟動伺服器: %w", err)
-	}
-	pw.Close() // 子程序持有寫入端；這裡關掉，伺服器結束時讀取端才會收到 EOF
-
-	// 非同步讀取伺服器日誌
-	go func() {
-		scanner := bufio.NewScanner(pr)
-		for scanner.Scan() {
-			line := scanner.Text()
-			fmt.Fprintln(os.Stderr, line)
-			if m := codeLine.FindStringSubmatch(line); m != nil {
-				codes.set(m[1], m[2])
-			}
-			if strings.Contains(line, "RUNTIME ERROR") || strings.Contains(line, "panic") || strings.Contains(line, "致命錯誤") {
-				fmt.Printf("\n🔥 [SERVER ERROR]: %s\n", line)
-			}
-		}
-	}()
-
 	defer func() {
 		log.Println("🛑 正在關閉伺服器...")
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
+		stop(cmd)
 	}()
 
 	// 2. 等待伺服器就緒
@@ -349,6 +357,25 @@ func run() error {
 	}
 	log.Println("✅ 屬性提示無 ^M！")
 
+	// 把角色建完並存檔，最後重啟伺服器確認角色還在（正式環境的世界目錄是唯讀的，存檔只能寫資料目錄）
+	entered := false
+	for i := 0; i < 10 && !entered; i++ {
+		if err := sendMsg(conn2, "20"); err != nil {
+			return err
+		}
+		_, entered = waitFor(r2, "新手入門", 2*time.Second)
+	}
+	if !entered {
+		return fmt.Errorf("角色建立完成後沒有進入世界")
+	}
+	if err := sendMsg(conn2, "save"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r2, "檔案儲存完畢", 5*time.Second); !ok {
+		return fmt.Errorf("save 沒有成功（角色與備份檔寫不進資料目錄？）")
+	}
+	log.Println("✅ 建角完成並存檔！")
+
 	// 6. 測試英文 wade 受保護
 	conn3, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
 	if err != nil {
@@ -397,6 +424,41 @@ func run() error {
 		return fmt.Errorf("一般信箱不應能建立 wade")
 	}
 	log.Println("✅ wade 只能由管理者信箱建立！")
+
+	// 重啟伺服器（同一個資料目錄），用密碼登入剛建好的角色
+	conn2.Close()
+	conn3.Close()
+	time.Sleep(time.Second)
+	stop(cmd)
+	log.Println("🔄 重啟伺服器，確認存檔的角色還在...")
+	if cmd, err = launch(); err != nil {
+		return err
+	}
+	if err := waitForPort(host, 15*time.Second); err != nil {
+		return err
+	}
+	conn5, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	if err != nil {
+		return fmt.Errorf("重啟後連線失敗: %w", err)
+	}
+	defer conn5.Close()
+	r5 := startReader(conn5)
+	if _, ok := waitFor(r5, "guest", 5*time.Second); !ok {
+		return fmt.Errorf("重啟後未收到登入提示")
+	}
+	if err := sendMsg(conn5, "testuser"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r5, "已經註冊過了", 5*time.Second); !ok {
+		return fmt.Errorf("重啟後找不到存檔的角色 testuser（login 存檔沒寫進去？）")
+	}
+	if err := sendMsg(conn5, "pass123"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r5, "新手入門", 10*time.Second); !ok {
+		return fmt.Errorf("重啟後用密碼登入沒有進入世界（user 存檔沒寫進去？）")
+	}
+	log.Println("✅ 重啟後角色還在，可以登入！")
 
 	log.Println("✅ 整合測試執行完畢。")
 	return nil

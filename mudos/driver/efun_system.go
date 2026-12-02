@@ -414,6 +414,9 @@ func (d *Driver) registerSystemAndFiles(obj *object.LPCObject) {
 			if err != nil {
 				return &object.Integer{Value: 0}
 			}
+			if flag&os.O_APPEND != 0 && strings.HasPrefix(resolvedPath, "/log/") {
+				d.rotateLog(fullPath)
+			}
 			f, err := fullPath.OpenFile(flag, 0644)
 			if err != nil {
 				return &object.Integer{Value: 0}

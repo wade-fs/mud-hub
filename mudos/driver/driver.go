@@ -32,6 +32,11 @@ type DriverConfig struct {
 	// WritablePaths 是世界目錄內可寫的虛擬路徑前綴；寫入改存到 <DataPath>/_world/ 之下，
 	// 讀取時先看那裡，沒有才讀世界目錄。用於唯讀的正式環境（見 manifest 的 engine.writable_paths）。
 	WritablePaths []string
+	// LogMaxBytes 是 /log 下單一記錄檔的大小上限：附加寫入前若已達上限，就把它改名為 <檔名>.1
+	// （覆蓋舊的備份）再重新開始，所以每個記錄檔最多佔用兩倍上限。0 使用預設值 2 MiB，負數停用輪替。
+	LogMaxBytes int64
+	// MudOSCompat 開啟舊版 MudOS 的行為（見 manifest 的 engine.mudos_compat）
+	MudOSCompat bool
 	// NoRawHTML 讓 write_raw 只輸出文字。網頁把 write_raw 的內容當 HTML 插入，
 	// 能在玩家瀏覽器執行程式，上傳世界不可使用
 	NoRawHTML bool
@@ -67,6 +72,8 @@ type Driver struct {
 	Heartbeats   map[*object.LPCObject]bool
 	CallOuts     []*ScheduledCall
 	Config       DriverConfig
+	// uidReady 在 master 與 simul_efun 載入完成後為真；在這之前建立的物件（含它們自己）一律是 root
+	uidReady     bool
 	emailRegOnce sync.Once
 	emailReg     *emailverify.Registry
 	GlobalMacros map[string]preprocessor.Macro // 🚀 新增：全域巨集快取
@@ -278,6 +285,10 @@ func (d *Driver) Start() error {
 			d.BackboneUID = s.Value
 		}
 	}
+
+	d.mu.Lock()
+	d.uidReady = true
+	d.mu.Unlock()
 
 	// 🚀 新增：執行 Master 的 create
 	d.CallFunction(master, "create", nil)

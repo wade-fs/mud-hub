@@ -83,19 +83,20 @@ func main() {
 
 	// 1. 準備 MUD 引擎配置
 	config := driver.DriverConfig{
-		Email:           mailer,
-		MudLibPath:      *mudlib,
-		CommonPath:      *common,
-		DataPath:        resolvedData,
-		LogPath:         *logDir,
-		MasterFile:      *master,
-		SimulEfunFile:   *simul,
-		GlobalInclude:   *gInclude,
-		StripModifiers:  *legacy,
-		WritablePaths:   manifestWritablePaths(worldManifest),
-		HeartBeatTick:   0,               // 預設關閉，由各物件自行開啟
-		CleanUpInterval: 5 * time.Minute, // 5分鐘執行一次 GC
-		EmbeddedFS:      mudos.Assets,
+		Email:               mailer,
+		MudLibPath:          *mudlib,
+		CommonPath:          *common,
+		DataPath:            resolvedData,
+		LogPath:             *logDir,
+		MasterFile:          *master,
+		SimulEfunFile:       *simul,
+		GlobalInclude:       *gInclude,
+		StripModifiers:      *legacy,
+		WritablePaths:       manifestWritablePaths(worldManifest),
+		MudOSCompat:         worldManifest != nil && worldManifest.Engine.MudOSCompat,
+		HeartBeatTick:       0,               // 預設關閉，由各物件自行開啟
+		CleanUpInterval:     5 * time.Minute, // 5分鐘執行一次 GC
+		EmbeddedFS:          mudos.Assets,
 	}
 
 	// 針對 legacy 模式的特別調整

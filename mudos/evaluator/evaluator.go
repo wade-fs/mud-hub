@@ -1856,6 +1856,7 @@ func evalSscanf(node *ast.CallExpression, env object.Environment) object.Object 
 
 	// 2. 解析格式字串並建立對應的 regex
 	var formats []string
+	skipped := 0 // %* 略過的轉換數
 	var regexStr strings.Builder
 	// 🚀 移除強制的 ^ 與 $，使 sscanf 更接近 C/LPC 的寬容度
 	// 但為了捕獲變數，我們依然需要從開頭匹配
@@ -1872,6 +1873,7 @@ func evalSscanf(node *ast.CallExpression, env object.Environment) object.Object 
 			switch fStr[j+1] {
 			case 'd':
 				if isSkip {
+					skipped++
 					regexStr.WriteString("(?:-?\\d+)")
 				} else {
 					regexStr.WriteString("(-?\\d+)")
@@ -1880,6 +1882,7 @@ func evalSscanf(node *ast.CallExpression, env object.Environment) object.Object 
 				j++
 			case 's':
 				if isSkip {
+					skipped++
 					if j+2 == len(fStr) {
 						regexStr.WriteString("(?:.*)")
 					} else {
@@ -1896,6 +1899,7 @@ func evalSscanf(node *ast.CallExpression, env object.Environment) object.Object 
 				j++
 			case 'f':
 				if isSkip {
+					skipped++
 					regexStr.WriteString("(?:-?\\d+\\.\\d+|-?\\d+)")
 				} else {
 					regexStr.WriteString("(-?\\d+\\.\\d+|-?\\d+)")
@@ -1967,6 +1971,13 @@ func evalSscanf(node *ast.CallExpression, env object.Environment) object.Object 
 			return res
 		}
 		matchedCount++
+	}
+
+	// 舊版 MudOS：比對成功的 %* 也算一次（舊程式拿回傳值當「有沒有符合」）
+	if skipped > 0 {
+		if flag, ok := env.Get(object.SscanfCountsSkippedVar); ok && flag != nil {
+			matchedCount += skipped
+		}
 	}
 
 	return &object.Integer{Value: int64(matchedCount)}

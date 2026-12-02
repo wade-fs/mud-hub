@@ -68,6 +68,14 @@ type Engine struct {
 	// 正式環境的世界目錄是唯讀的，這些路徑的寫入會改存到資料目錄的 _world/ 之下，
 	// 讀取時優先看到寫入後的內容，沒有才讀世界目錄原有的檔案。
 	WritablePaths []string `json:"writable_paths,omitempty"`
+	// MudOSCompat 開啟舊版 MudOS 的行為，給依它寫成的舊 mudlib 用：
+	//   - sscanf 的回傳值把 %* 略過的轉換也算進去（舊程式拿 sscanf(file, "/data/%*s") 當路徑判斷）
+	//   - explode 會略過字串開頭的分隔符號（explode("/adm/x", "/") 得到 ({"adm", "x"})）
+	//   - file_name()/base_name() 回傳的物件名稱不帶 ".c"
+	//   - 啟用 uid/euid 權限模型：物件建立時由 master 的 creator_file() 決定 uid，
+	//     seteuid() 要經過 master 的 valid_seteuid()，export_uid() 把自己的 euid 交給別的物件
+	// 沒有開啟時維持現行行為（getuid/geteuid 是簡化版，seteuid 什麼都不做）。
+	MudOSCompat bool `json:"mudos_compat,omitempty"`
 }
 
 const maxWritablePaths = 32

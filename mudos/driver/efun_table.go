@@ -243,7 +243,17 @@ func (d *Driver) registerDataStructures(obj *object.LPCObject) {
 				return &object.Array{Elements: []object.Object{}}
 			}
 
-			parts := strings.Split(str.Value, delim.Value)
+			text := str.Value
+			if d.Config.MudOSCompat && delim.Value != "" {
+				// 舊版 MudOS：開頭的分隔符號不產生空字串
+				for strings.HasPrefix(text, delim.Value) {
+					text = text[len(delim.Value):]
+				}
+				if text == "" {
+					return &object.Array{Elements: []object.Object{}}
+				}
+			}
+			parts := strings.Split(text, delim.Value)
 			elements := make([]object.Object, len(parts))
 			for i, p := range parts {
 				elements[i] = &object.String{Value: p}

@@ -240,6 +240,7 @@ func applyEngine(c *driver.DriverConfig, e manifest.Engine) {
 	c.GlobalInclude = e.GlobalInclude
 	c.StripModifiers = e.StripModifiers
 	c.WritablePaths = e.WritablePaths
+	c.MudOSCompat = e.MudOSCompat
 	if e.HeartBeatMS > 0 {
 		c.HeartBeatTick = time.Duration(e.HeartBeatMS) * time.Millisecond
 	}
