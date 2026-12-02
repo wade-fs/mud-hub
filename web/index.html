@@ -533,15 +533,16 @@
 
     <!-- 大廳世界選擇介面：置於 Grid 中央區塊，不會被 Header 遮擋 -->
     <div id="auth-overlay">
-        <form id="auth-form" class="auth-box" onsubmit="submitAuth('login'); return false;">
-            <h1>🔐 平台帳號</h1>
+        <form id="auth-form" class="auth-box" onsubmit="submitAuth(authMode); return false;">
+            <h1 id="auth-title">🔐 平台帳號</h1>
             <div id="auth-error" role="alert"></div>
             <div id="auth-fields" style="display:contents;">
                 <input id="auth-name" autocomplete="username" autocapitalize="none" placeholder="帳號（小寫英數與底線）" maxlength="32">
                 <input id="auth-password" type="password" autocomplete="current-password" placeholder="密碼（至少 10 個字元）">
-                <button type="submit" class="tool-btn">登入</button>
-                <button type="button" class="tool-btn" id="auth-register" onclick="submitAuth('register')">註冊新帳號</button>
-                <div class="auth-hint">各世界的角色資料彼此獨立。</div>
+                <input id="auth-password2" type="password" autocomplete="new-password" placeholder="再輸入一次密碼" style="display:none;">
+                <button type="submit" class="tool-btn" id="auth-submit">登入</button>
+                <button type="button" class="tool-btn" id="auth-register" onclick="setAuthMode(authMode === 'login' ? 'register' : 'login')">註冊新帳號</button>
+                <div class="auth-hint" id="auth-hint">各世界的角色資料彼此獨立。</div>
             </div>
             <button type="button" class="tool-btn" id="auth-takeover" style="display:none;" onclick="takeOverSession()">在這裡重新連線</button>
         </form>
@@ -1507,6 +1508,29 @@ async function startSession() {
     connect();
 }
 
+// 登入與註冊是兩個畫面：切換時清空所有欄位，註冊要重新輸入帳號名稱，
+// 不沿用登入框裡的內容（也避免瀏覽器自動帶入的帳號密碼被當成新帳號）。
+let authMode = "login";
+function setAuthMode(mode) {
+    authMode = mode;
+    const reg = mode === "register";
+    const name = document.getElementById("auth-name");
+    const pw = document.getElementById("auth-password");
+    const pw2 = document.getElementById("auth-password2");
+    name.value = ""; pw.value = ""; pw2.value = "";
+    name.autocomplete = reg ? "off" : "username";
+    pw.autocomplete = reg ? "new-password" : "current-password";
+    pw2.style.display = reg ? "block" : "none";
+    document.getElementById("auth-title").textContent = reg ? "📝 註冊新帳號" : "🔐 平台帳號";
+    document.getElementById("auth-submit").textContent = reg ? "建立帳號" : "登入";
+    document.getElementById("auth-register").textContent = reg ? "返回登入" : "註冊新帳號";
+    document.getElementById("auth-hint").textContent = reg
+        ? "請為新帳號重新輸入名稱與密碼。之後進入世界建立角色時，還需要認證 email。"
+        : "各世界的角色資料彼此獨立。";
+    document.getElementById("auth-error").textContent = "";
+    name.focus();
+}
+
 function showAuth(message, registration, replaced) {
     document.getElementById("auth-overlay").classList.add("active");
     document.getElementById("btn-logout").style.display = "none";
@@ -1515,6 +1539,7 @@ function showAuth(message, registration, replaced) {
     document.getElementById("auth-takeover").style.display = replaced ? "block" : "none";
     if (registration !== undefined) {
         document.getElementById("auth-register").style.display = registration ? "block" : "none";
+        if (!registration && authMode !== "login") setAuthMode("login");
     }
 }
 
@@ -1536,10 +1561,16 @@ async function submitAuth(action) {
     const password = document.getElementById("auth-password");
     const name = document.getElementById("auth-name").value.trim();
     if (!name || !password.value) { document.getElementById("auth-error").textContent = "請輸入帳號與密碼"; return; }
+    if (action === "register" && password.value !== document.getElementById("auth-password2").value) {
+        document.getElementById("auth-error").textContent = "兩次輸入的密碼不一致";
+        return;
+    }
     try {
         const result = await authPost(action, { name: name, password: password.value });
         if (!result.ok) { document.getElementById("auth-error").textContent = result.error || "登入失敗"; return; }
         password.value = "";
+        document.getElementById("auth-password2").value = "";
+        if (authMode !== "login") setAuthMode("login");
         clearWorldView();
         startSession();
     } catch (_) {
