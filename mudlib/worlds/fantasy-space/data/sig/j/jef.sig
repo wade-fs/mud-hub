@@ -1,5 +1,0 @@
-skills
-he
-l
-
-
