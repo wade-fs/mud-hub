@@ -103,7 +103,12 @@ int check_legal_name(string arg);
 void new_destruct(object ob);
 void check_log(object ppl);
 void get_ctrlc(string str, object ob, int count);
-private void get_email(string email, object ob);
+void fs_email_begin(object ob);
+void fs_email_ask(object ob);
+void fs_email_address(string email, object ob);
+void fs_email_code(string code, object ob, int wrong);
+void fs_ask_name(object ob);
+private void make_character(object ob);
 
 string str, my_ip, ip1, ip2, ip3, ip4, ipp1, ipp2, ipp3, ipp4;
 void create()
@@ -352,6 +357,8 @@ void get_id(string arg, object ob, int times)
   new_destruct(ob);
       }
     for (i=0; i<sizeof(banned_id); i++) {
+      // wade 只留給管理者信箱：認證 email 後再判斷（見 fs_email_code）
+      if (banned_id[i] == "wade" && arg == "wade") continue;
       if (strsrch(arg, banned_id[i]) == 0) {
   write("對不起﹐名字不能由 "+banned_id[i]+" 當開頭。\n");
   new_destruct (ob);
@@ -535,6 +542,102 @@ void confirm_id(string yn, object ob)
     return;
   }
 
+  fs_email_begin(ob);
+}
+
+// 建立新角色前先認證 email：寄出認證碼，貼回來之後才開始取名字。
+// 一個 email 只能建立一個角色；wade 與管理者信箱互相保留。
+void fs_email_begin(object ob)
+{
+  ob->set_temp("fs_email_tries", 0);
+  write("\n建立新角色需要認證 email，每個 email 只能建立一個角色。\n");
+  fs_email_ask(ob);
+}
+
+void fs_email_ask(object ob)
+{
+  int tries = (int)ob->query_temp("fs_email_tries");
+  if (tries >= 8) {
+    write("對不起, 您嘗試太多次了。\n");
+    new_destruct(ob);
+    return;
+  }
+  ob->set_temp("fs_email_tries", tries + 1);
+  write("請輸入您的 email，系統會寄出認證碼﹕");
+  input_to("fs_email_address", 0, ob);
+}
+
+void fs_email_address(string email, object ob)
+{
+  string r;
+
+  if (!email || !stringp(email) || trim(email) == "") {
+    fs_email_ask(ob);
+    return;
+  }
+  email = trim(email);
+  r = email_send_code(email);
+  if (r == "ok") {
+    ob->set_temp("fs_email_pending", email);
+    write("認證碼已寄出。請貼上信中的六位數字（輸入 0 改用其他 email）﹕");
+    input_to("fs_email_code", 0, ob, 0);
+    return;
+  }
+  if (r == "unavailable") {
+    write("這台伺服器目前無法寄送認證信，暫時不能建立新角色。\n");
+    new_destruct(ob);
+    return;
+  }
+  if (r == "taken")         write("這個 email 已經建立過角色了。\n");
+  else if (r == "cooldown") write("剛剛已經寄出認證碼，請等一分鐘再重寄。\n");
+  else if (r == "limit")    write("寄給這個地址的認證碼次數太多，請稍後再試。\n");
+  else                      write("email 格式不正確。\n");
+  fs_email_ask(ob);
+}
+
+void fs_email_code(string code, object ob, int wrong)
+{
+  string email = (string)ob->query_temp("fs_email_pending");
+  int admin_mail;
+
+  code = code ? trim(code) : "";
+  if (code == "0") {
+    fs_email_ask(ob);
+    return;
+  }
+  if (!email || !email_verify_code(email, code)) {
+    if (wrong + 1 >= 5) {
+      write("認證碼錯誤次數過多，請重新寄送。\n");
+      fs_email_ask(ob);
+      return;
+    }
+    write("認證碼不正確，請再輸入一次（0 改用其他 email）﹕");
+    input_to("fs_email_code", 0, ob, wrong + 1);
+    return;
+  }
+  // wade 只有管理者信箱能用，管理者信箱也只能用在 wade
+  admin_mail = email_is_admin(email);
+  if ((ob->query("id") == "wade") != (admin_mail != 0)) {
+    write("這個 email 不能用於這個英文名字。\n");
+    fs_email_ask(ob);
+    return;
+  }
+  write("email 認證成功。\n");
+  ob->set("email", email);
+  ob->set_temp("fs_new_email", email);
+  ob->delete_temp("fs_email_pending");
+  if (admin_mail) {
+    ob->set_temp("fs_new_admin", 1);
+    ob->set("name", "菠蘿麵包");
+    write("請設定您的密碼﹕");
+    input_to("new_password", 1, ob);
+    return;
+  }
+  fs_ask_name(ob);
+}
+
+void fs_ask_name(object ob)
+{
   write( @TEXT
 
 請您想一個有氣質﹐有個性﹐又不會太奇怪的中文名字﹐特別要提醒您
@@ -597,15 +700,14 @@ void confirm_password(string pass, object ob)
     write("您兩次輸入的密碼並不一樣﹐請重新設定一次密碼﹕");
     input_to("new_password", 1, ob);
     return;
-  }     write("為了您自身的權益，請務必輸入正確的電子郵件!!\n");
-  write("您的電子郵件地址﹕");
-  input_to((:get_email:), 0, ob);
+  }
+  make_character(ob);
 }
 
-private void get_email(string email, object ob)
+// email 已在建角前認證完成（fs_email_code），這裡不再詢問
+private void make_character(object ob)
 {
   object user;
-  ob->set("email", email);
 
   ob->set("body", USER_OB);
   if( !objectp(user = make_body(ob)) )
@@ -902,6 +1004,10 @@ varargs void enter_world(object ob, object user)
   string *gift_key,cname;
   int  login_time, i;
 
+  // 新角色：管理者信箱建立的 wade 取得 admin 權限（在 setup 前設定）
+  if (ob->query_temp("fs_new_admin"))
+    SECURITY_D->set_status(ob, ob->query("id"), "(admin)");
+
   user->set_temp("link_ob", ob);
   ob->set_temp("body_ob", user);
   exec(user, ob);
@@ -963,6 +1069,11 @@ varargs void enter_world(object ob, object user)
   // compeleted.
   if (user) user->save();
 //  if (ob) ob->save();
+  // 新角色存檔後才登記 email → 角色，之後同一個 email 不能再建角
+  if (user && stringp(ob->query_temp("fs_new_email"))) {
+    email_bind(ob->query_temp("fs_new_email"), user->query("id"));
+    ob->delete_temp("fs_new_email");
+  }
 
  if(!wizardp(user) && !user->query("env/no_cloth")){
   cloth = new("/obj/cloth.c");

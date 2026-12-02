@@ -3,6 +3,7 @@
 #include "/include/race.h"
 
 inherit "/std/object";
+inherit "/std/email_login";
 
 string current_id;
 int pass_failures;
@@ -18,6 +19,7 @@ void create() {
 }
 
 void set_browser_lang(string lang) { browser_lang = lang; }
+string query_browser_lang() { return browser_lang; }
 
 // 🚀 新增：覆寫 _t 以便在登入階段正確使用偵測到的語系
 string _t(string key) {
@@ -115,8 +117,13 @@ void platform_enter() {
     }
     // 平台帳號的角色沒有世界密碼
     current_pass = "";
-    // 有登記預設名稱的帳號（見 /secure/default_names_d.c）不再詢問暱稱
-    string default_name = load_object("/secure/default_names_d.c")->query_default_name(query_platform_name());
+    // 建角前先認證 email
+    email_begin(query_platform_name());
+}
+
+// email 認證通過：有登記預設名稱的帳號（見 /secure/default_names_d.c）不再詢問暱稱
+void email_verified(string email) {
+    string default_name = load_object("/secure/default_names_d.c")->query_default_name(email_account);
     if (default_name) {
         get_nickname(default_name);
         return;
@@ -226,8 +233,7 @@ void new_pass(string pass) {
     }
 
     current_pass = crypt(pass);
-    write("請輸入您在遊戲中的暱稱：");
-    input_to("get_nickname");
+    email_begin(current_id);
 }
 
 void get_nickname(string nick) {
@@ -350,6 +356,7 @@ void finish_create_character(object user) {
         msg_login = replace_string(msg_login, "$name", user->query_name());
         write("\n" + "$RED$" + msg_login + "$NOR$" + "\n");
         user->save();
+        if (verified_email) email_bind(verified_email, current_id);
         user->setup();
         destruct(this_object());
     } else {

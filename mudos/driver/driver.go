@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"mudos/evaluator"
+	"mudos/internal/emailverify"
 	"mudos/lexer"
 	"mudos/object"
 	"mudos/parser"
@@ -21,16 +22,18 @@ import (
 
 // DriverConfig 運行時期的配置
 type DriverConfig struct {
-	MudLibPath      string
-	CommonPath      string // 🚀 新增：唯讀共用 Mudlib 疊層路徑 (Overlay Base)
-	DataPath        string // 可讀寫的 /data 目錄實體路徑 (未設定時退回 MudLibPath/data)
-	LogPath         string // 可讀寫的 /log 目錄實體路徑 (未設定時若 DataPath 存在則用 DataPath/log)
-	MasterFile      string
+	MudLibPath string
+	CommonPath string // 🚀 新增：唯讀共用 Mudlib 疊層路徑 (Overlay Base)
+	DataPath   string // 可讀寫的 /data 目錄實體路徑 (未設定時退回 MudLibPath/data)
+	LogPath    string // 可讀寫的 /log 目錄實體路徑 (未設定時若 DataPath 存在則用 DataPath/log)
+	MasterFile string
 	// ReadOnlyCode 禁止寫入 /data 與 /log 以外的路徑（上傳世界不可改自己的程式）
 	ReadOnlyCode bool
 	// NoRawHTML 讓 write_raw 只輸出文字。網頁把 write_raw 的內容當 HTML 插入，
 	// 能在玩家瀏覽器執行程式，上傳世界不可使用
 	NoRawHTML bool
+	// Email 提供認證碼寄送（email_* efun）。為 nil 時這些 efun 回報 unavailable。
+	Email           *emailverify.Service
 	HeartBeatTick   time.Duration
 	CleanUpInterval time.Duration // 🚀 新增：垃圾回收間隔
 	EmbeddedFS      fs.FS
@@ -61,6 +64,8 @@ type Driver struct {
 	Heartbeats   map[*object.LPCObject]bool
 	CallOuts     []*ScheduledCall
 	Config       DriverConfig
+	emailRegOnce sync.Once
+	emailReg     *emailverify.Registry
 	GlobalMacros map[string]preprocessor.Macro // 🚀 新增：全域巨集快取
 	shutdownCh   chan struct{}
 	shutdownOnce sync.Once
@@ -86,7 +91,7 @@ type Driver struct {
 	// Platform 非 nil 表示本世界支援平台帳號（manifest features.platform_auth）
 	Platform *PlatformCharacters
 	// FederationPeers 回傳目前在線的其他伺服器
-	FederationPeers func() []FederationPeer
+	FederationPeers  func() []FederationPeer
 	OnUsernameUpdate func(sid string, newName string)
 	OnDisconnect     func(sid string)
 }

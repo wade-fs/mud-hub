@@ -15,7 +15,7 @@ import (
 func TestChatCannotInjectThroughRealWorlds(t *testing.T) {
 	for _, world := range []string{"formosa-saga", "forgotten-space"} {
 		t.Run(world, func(t *testing.T) {
-			d := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + world, CommonPath: "../../../mudlib/common", DataPath: t.TempDir(), MasterFile: "master.c"})
+			d := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + world, CommonPath: "../../../mudlib/common", DataPath: t.TempDir(), MasterFile: "master.c", Email: testMail()})
 			if err := d.Start(); err != nil {
 				t.Fatal(err)
 			}
@@ -35,7 +35,7 @@ func TestChatCannotInjectThroughRealWorlds(t *testing.T) {
 				}
 			}
 			settle()
-			for _, cmd := range []string{"2", "zzsec", "Passw0rd!x", "測試者", "1", "1", "1"} {
+			for _, cmd := range []string{"2", "zzsec", "Passw0rd!x", "zzsec@example.test", "123456", "測試者", "1", "1", "1"} {
 				h.forward <- Message{Type: "cmd", From: "victim", Payload: cmd}
 				settle()
 			}

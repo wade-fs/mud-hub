@@ -20,6 +20,7 @@ import (
 
 	"mudos"
 	"mudos/driver"
+	"mudos/internal/emailverify"
 	"mudos/internal/fedlink"
 	"mudos/internal/gateway"
 	"mudos/internal/manifest"
@@ -40,6 +41,8 @@ func main() {
 	simul := flag.String("simul", "", "SimulEfun file path (optional, master's get_simul_efun takes precedence)")
 	gInclude := flag.String("ginclude", "", "Global include file (e.g. globals.h)")
 	legacy := flag.Bool("legacy", false, "Enable legacy mode (strip modifiers, etc.)")
+	envFile := flag.String("env-file", ".env", "KEY=VALUE file with SMTP_* and SUPER_ADMIN_EMAIL; variables already in the environment win; a missing file is fine")
+	emailDev := flag.Bool("email-dev", false, "development only: without SMTP settings, print verification codes to the log")
 	flag.Parse()
 
 	if *mudlib == "" {
@@ -67,8 +70,20 @@ func main() {
 		}
 	}
 
+	// email 認證：測試模式用記憶體信箱（LPC 測試可用 email_test_code 取碼）
+	var mailer *emailverify.Service
+	if os.Getenv("MUD_TEST_MODE") == "1" {
+		mailer = emailverify.NewTest("admin@example.test")
+	} else {
+		if err := emailverify.LoadEnvFile(*envFile); err != nil {
+			log.Fatalf("❌ 無法讀取 -env-file %s: %v", *envFile, err)
+		}
+		mailer = emailverify.NewFromConfig(emailverify.ConfigFromEnv(), *emailDev)
+	}
+
 	// 1. 準備 MUD 引擎配置
 	config := driver.DriverConfig{
+		Email:           mailer,
 		MudLibPath:      *mudlib,
 		CommonPath:      *common,
 		DataPath:        resolvedData,

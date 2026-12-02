@@ -132,6 +132,7 @@ NPC 的場景按鈕：支援共用 `talk` 指令的角色（有 `query_dialogue(
 - 目前不開放攻擊玩家。世界裡會傷害目標的指令或招式，要在扣資源前呼叫 `load_object("/secure/pk_d.c")->refuse_player_attack(me, target)`，回傳 1 就停止；治療類不受限。
 - 角色檔（`std/user.c`）覆寫 `common` 版本時，要 `inherit "/std/retire.c"`，並在存檔函式裡於 `query_retired()` 為真時直接返回；否則 `suicide` 不能使用，或退場的舊角色會被寫回存檔。
 - `net_dead()` 要在存檔後把角色物件銷毀。每次登入都會建立新物件並讀存檔，留下舊的會變成同一 ID 的分身，給它的物品不會被保存。角色有跟隨與寵物功能時 `inherit "/std/offline.c"`，存檔後呼叫 `remove_offline_body()`（一併解除跟隨、移除寵物與身上的物品物件）。排在角色身上的 `call_out` 會跟著消失，需要延續的狀態（例如死亡後等待復活）要在 `setup()` 補上。
+- 覆寫 `std/login.c` 時，建立新角色必須先通過 email 認證：`inherit "/std/email_login"`，提供 `query_browser_lang()` 與 `email_verified(string email)`，在 `email_begin(帳號或角色 id)` 之後才開始建角；角色存檔後呼叫 `email_bind(email, id)`，刪除角色時呼叫 `email_release(id)`。細節見 [platform-accounts.md](platform-accounts.md#建立角色的-email-認證)。
 - 覆寫 `std/login.c` 時，輸入處理函式不可與角色方法同名（尤其是 `get_id`）：別的程式對 `users()` 裡的物件呼叫角色方法時，停在登入畫面的連線會執行到它，並接走呼叫者的下一句輸入。`find_player` 會略過 `/std/login.c` 物件，但 `users()` 仍包含它們。
 - `common` 的指令需要世界目錄配置時，由世界在 `include/config.h` 定義，`common` 用 `#ifndef` 提供預設值。例如巫師不需另外授權就能 `clone` 的目錄是 `WIZARD_CLONE_PATHS`（預設對應 `_template` 的配置）。
 - 指令詞可以有各語言的版本：指令實作 `mapping query_localized_verbs()`，回傳 `([ 原指令詞: ([ 語言: 詞 ]) ])`。任何語言的詞都能輸入，`main()` 收到的是原指令詞；指令清單與 `help` 只列玩家語言的詞。

@@ -14,3 +14,5 @@ mudlib/worlds/fantasy-space/log/*
 mudlib/worlds/fantasy-space/u/b/bss/record/no_in_open
 
 dist
+
+.env

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"mudos/internal/emailverify"
 	"mudos/internal/fedlink"
 	"mudos/internal/gateway"
 	"mudos/internal/platformlink"
@@ -45,6 +46,8 @@ func run() error {
 	publicHost := flag.String("public-host", "", "public host name of this server; required for -world-uploads (a world repository opts in with its manifest publish field set to this)")
 	maxWorlds := flag.Int("max-uploaded-worlds", publish.DefaultMaxWorlds, "maximum number of uploaded worlds on this server")
 	maxPerAuthor := flag.Int("max-worlds-per-author", publish.DefaultMaxWorldsPerAuthor, "maximum uploaded worlds per GitHub repository owner; imports by admins are exempt")
+	envFile := flag.String("env-file", ".env", "KEY=VALUE file with SMTP_* and SUPER_ADMIN_EMAIL; variables already in the environment win; a missing file is fine")
+	emailDev := flag.Bool("email-dev", false, "development only: without SMTP settings, print verification codes to the server log instead of refusing to send")
 	flag.Parse()
 
 	uploadMode, err := publish.ParseMode(*worldUploads)
@@ -65,7 +68,22 @@ func run() error {
 
 	log.Printf("🌐 正在啟動 MudHub Multi-World Gateway (worlds=%s, common=%s, data=%s)...", *worldsDir, *commonDir, *dataDir)
 
+	if err := emailverify.LoadEnvFile(*envFile); err != nil {
+		return fmt.Errorf("無法讀取 -env-file %s: %w", *envFile, err)
+	}
+	mailCfg := emailverify.ConfigFromEnv()
+	mailer := emailverify.NewFromConfig(mailCfg, *emailDev)
+	switch {
+	case mailCfg.Ready():
+		log.Printf("📧 認證信：SMTP %s:%s（寄件人 %s）", mailCfg.Host, mailCfg.Port, emailverify.Mask(mailCfg.User))
+	case *emailDev:
+		log.Printf("📧 認證信：開發模式，認證碼只印在伺服器記錄")
+	default:
+		log.Printf("⚠️ 認證信：沒有 SMTP 設定（SMTP_HOST、SMTP_USER、SMTP_PASS），新角色無法完成 email 認證")
+	}
+
 	gatewayConfig := gateway.Config{
+		Email:           mailer,
 		WorldsDir:       *worldsDir,
 		CommonDir:       *commonDir,
 		DataDir:         *dataDir,

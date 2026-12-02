@@ -12,11 +12,45 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
+
+// 伺服器以 -email-dev 啟動時，認證碼會印在記錄：📧 [email-dev] 寄給 <email>：<六位數>
+var codeLine = regexp.MustCompile(`\[email-dev\] 寄給 (\S+)：(\d{6})`)
+
+type codeBox struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+var codes = &codeBox{m: map[string]string{}}
+
+func (b *codeBox) set(email, code string) {
+	b.mu.Lock()
+	b.m[email] = code
+	b.mu.Unlock()
+}
+
+// wait 等到伺服器記錄出現寄給 email 的認證碼
+func (b *codeBox) wait(email string, timeout time.Duration) (string, bool) {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		b.mu.Lock()
+		c, ok := b.m[email]
+		delete(b.m, email)
+		b.mu.Unlock()
+		if ok {
+			return c, true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return "", false
+}
 
 type WsMsg struct {
 	Type    string `json:"type"`
@@ -83,6 +117,8 @@ func run() error {
 	cmd := exec.Command(
 		resolvedBin,
 		"-platform-auth=false",
+		// 認證碼印在伺服器記錄，不寄真的信（-env-file 指向空檔，避免讀到本機 .env 的 SMTP 設定）
+		"-email-dev", "-env-file", "/dev/null",
 		"-mudlib", *mudlib,
 		"-data", dataDir,
 		"-log", logDir,
@@ -93,21 +129,28 @@ func run() error {
 	cmd.Dir = absRoot
 
 	// 為了能觀察內部錯誤，我們捕獲輸出
-	stdout, err := cmd.StdoutPipe()
+	// 標準輸出與錯誤輸出併成一條：Go 的 log 寫在標準錯誤，認證碼就在那裡
+	pr, pw, err := os.Pipe()
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = os.Stderr
+	defer pr.Close()
+	cmd.Stdout, cmd.Stderr = pw, pw
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("無法啟動伺服器: %w", err)
 	}
+	pw.Close() // 子程序持有寫入端；這裡關掉，伺服器結束時讀取端才會收到 EOF
 
 	// 非同步讀取伺服器日誌
 	go func() {
-		scanner := bufio.NewScanner(stdout)
+		scanner := bufio.NewScanner(pr)
 		for scanner.Scan() {
 			line := scanner.Text()
+			fmt.Fprintln(os.Stderr, line)
+			if m := codeLine.FindStringSubmatch(line); m != nil {
+				codes.set(m[1], m[2])
+			}
 			if strings.Contains(line, "RUNTIME ERROR") || strings.Contains(line, "panic") || strings.Contains(line, "致命錯誤") {
 				fmt.Printf("\n🔥 [SERVER ERROR]: %s\n", line)
 			}
@@ -182,6 +225,24 @@ func run() error {
 		return c.WriteMessage(websocket.TextMessage, payload)
 	}
 
+	// verifyEmail 在 email 提示出現後送出地址，再貼上伺服器記錄裡的認證碼
+	verifyEmail := func(r *reader, c *websocket.Conn, email string) error {
+		if _, ok := waitFor(r, "請輸入您的 email", 5*time.Second); !ok {
+			return fmt.Errorf("未收到 email 提示")
+		}
+		if err := sendMsg(c, email); err != nil {
+			return err
+		}
+		code, ok := codes.wait(email, 10*time.Second)
+		if !ok {
+			return fmt.Errorf("伺服器記錄沒有出現寄給 %s 的認證碼", email)
+		}
+		if _, ok := waitFor(r, "認證碼已寄出", 5*time.Second); !ok {
+			return fmt.Errorf("未收到貼上認證碼的提示")
+		}
+		return sendMsg(c, code)
+	}
+
 	r1 := startReader(conn)
 
 	// 4. 模擬 guest 登入流程（不再需要按 Enter 鍵繼續）
@@ -238,6 +299,9 @@ func run() error {
 	if err := sendMsg(conn2, "y"); err != nil {
 		return err
 	}
+	if err := verifyEmail(r2, conn2, "test@example.com"); err != nil {
+		return err
+	}
 	if _, ok := waitFor(r2, "您的中文名字", 5*time.Second); !ok {
 		return fmt.Errorf("未收到中文名字提示")
 	}
@@ -262,12 +326,6 @@ func run() error {
 		return fmt.Errorf("未收到確認密碼提示")
 	}
 	if err := sendMsg(conn2, "pass123"); err != nil {
-		return err
-	}
-	if _, ok := waitFor(r2, "電子郵件地址", 5*time.Second); !ok {
-		return fmt.Errorf("未收到電子郵件提示")
-	}
-	if err := sendMsg(conn2, "test@example.com"); err != nil {
 		return err
 	}
 	if _, ok := waitFor(r2, "男性(m)", 5*time.Second); !ok {
@@ -301,13 +359,44 @@ func run() error {
 	if _, ok := waitFor(r3, "guest", 5*time.Second); !ok {
 		return fmt.Errorf("第三次連線未收到登入提示")
 	}
-	if err := sendMsg(conn3, "wade"); err != nil {
+	if err := sendMsg(conn3, "wadexx"); err != nil {
 		return err
 	}
 	if _, ok := waitFor(r3, "不能由 wade 當開頭", 5*time.Second); !ok {
-		return fmt.Errorf("英文名字 'wade' 未被保護")
+		return fmt.Errorf("英文名字 'wadexx' 未被保護")
 	}
-	log.Println("✅ 英文名字 'wade' 已受保護！")
+	log.Println("✅ 以 wade 開頭的英文名字已受保護！")
+
+	// wade 本身只留給管理者信箱：一般信箱通過認證也不能用。
+	// 名字被拒絕時伺服器會關閉連線，所以另開一條
+	// 舊版登入程式對剛斷線的 IP 有 10 秒的連線限制
+	time.Sleep(11 * time.Second)
+	conn4, _, err := websocket.DefaultDialer.Dial(u.String(), nil)
+	if err != nil {
+		return fmt.Errorf("第四次連線失敗: %w", err)
+	}
+	defer conn4.Close()
+	r4 := startReader(conn4)
+	if _, ok := waitFor(r4, "guest", 5*time.Second); !ok {
+		return fmt.Errorf("第四次連線未收到登入提示")
+	}
+	conn3, r3 = conn4, r4
+	if err := sendMsg(conn3, "wade"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r3, "確定嗎", 5*time.Second); !ok {
+		return fmt.Errorf("wade 未進入確認創角")
+	}
+	if err := sendMsg(conn3, "y"); err != nil {
+		return err
+	}
+	if err := verifyEmail(r3, conn3, "someone@example.com"); err != nil {
+		return err
+	}
+	if _, ok := waitFor(r3, "這個 email 不能用於這個英文名字", 5*time.Second); !ok {
+		return fmt.Errorf("一般信箱不應能建立 wade")
+	}
+	log.Println("✅ wade 只能由管理者信箱建立！")
 
 	log.Println("✅ 整合測試執行完畢。")
 	return nil

@@ -5,6 +5,7 @@
 #include "/include/ansi.h"
 
 inherit "/std/object.c";
+inherit "/std/email_login.c";
 
 string current_id;
 string current_pass;
@@ -80,8 +81,15 @@ void platform_enter() {
         object user = load_user();
         if (user) enter_existing(user);
     } else {
-        create_user("");
+        // 平台帳號的角色沒有世界密碼；建角前先認證 email
+        current_pass = "";
+        email_begin(query_platform_name());
     }
+}
+
+// email 認證通過後才建立角色
+void email_verified(string email) {
+    create_user(current_pass);
 }
 
 // 角色權限跟隨伺服器的管理者設定
@@ -156,7 +164,7 @@ void create_user(string password_hash) {
     user->set_lang(browser_lang ? browser_lang : "zh-TW");
     user->set_role("player");
     // 有登記預設名稱的平台帳號（見 /secure/default_names_d.c）直接使用該名稱
-    string default_name = load_object("/secure/default_names_d.c")->query_default_name(query_platform_name());
+    string default_name = load_object("/secure/default_names_d.c")->query_default_name(email_account);
     if (default_name) user->set_name(default_name, ({ current_id }));
     apply_platform_role(user);
     write("帳號建立完成！\n");
@@ -165,6 +173,7 @@ void create_user(string password_hash) {
     if (room) move_object(user, room);
     user->do_look();
     user->do_save();
+    if (verified_email) email_bind(verified_email, current_id);
     push_ui(user);
     destruct(this_object());
 }
@@ -198,5 +207,5 @@ void confirm_pass(string input) {
         destruct(this_object());
         return;
     }
-    create_user(current_pass);
+    email_begin(current_id);
 }

@@ -8,8 +8,8 @@
 #define NEW_PLAYER_INFO			"/adm/etc/new_player"
 #define MOTD				"/adm/etc/motd"
 #define WIZ_MOTD			"/adm/etc/motd.wiz"
-#define WIZLIST				"/adm/etc/wizlist"
-#define WIZBOSS				"/adm/etc/wizboss"
+#define WIZLIST				"/data/wizlist"   // 寫入資料目錄（正式環境的世界目錄是唯讀的）
+#define WIZBOSS				"/data/wizboss"
 #define COP_HEAD                        "/open/common/npc/cop"
 #define CHECK_MAIL		        "/adm/etc/check_mail"
 #define BANNED_IP           		"/adm/etc/banned_ip"

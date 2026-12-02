@@ -40,7 +40,7 @@ func builtinWorldHub(t *testing.T, world string) *Hub {
 		t.Fatal(err)
 	}
 	reg, err := gateway.LoadWorlds(gateway.Config{
-		WorldsDir: filepath.Join(mudlib, "worlds"), CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(),
+		WorldsDir: filepath.Join(mudlib, "worlds"), CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(), Email: testMail(),
 	})
 	if err != nil {
 		t.Fatalf("LoadWorlds: %v", err)
@@ -62,11 +62,11 @@ func TestSuicideBacksUpBeforeDestroyingAnything(t *testing.T) {
 		disconnect bool // 倒數期間斷線，否則等待回到登入畫面
 		loginText  string
 	}{
-		{name: "fresh", world: "fresh", register: []string{"doomed", "Secret-123", "Secret-123"}, loginText: "enter your account name"},
+		{name: "fresh", world: "fresh", register: []string{"doomed", "Secret-123", "Secret-123", "doomed@example.test", "123456"}, loginText: "enter your account name"},
 		// 平台帳號回到登入流程時不詢問任何東西，直接建立新角色
-		{name: "fresh platform account", world: "fresh", platform: true, loginText: "帳號建立完成"},
-		{name: "formosa-saga", world: "formosa-saga", register: []string{"2", "doomed", "Secret-123", "doomed", "1", "1"}, loginText: "Selection"},
-		{name: "forgotten-space", world: "forgotten-space", register: []string{"2", "doomed", "Secret-123", "doomed", "1", "1"}, disconnect: true},
+		{name: "fresh platform account", world: "fresh", platform: true, register: []string{"doomed@example.test", "123456"}, loginText: "email"},
+		{name: "formosa-saga", world: "formosa-saga", register: []string{"2", "doomed", "Secret-123", "doomed@example.test", "123456", "doomed", "1", "1"}, loginText: "Selection"},
+		{name: "forgotten-space", world: "forgotten-space", register: []string{"2", "doomed", "Secret-123", "doomed@example.test", "123456", "doomed", "1", "1"}, disconnect: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var h *Hub
@@ -164,6 +164,9 @@ func TestSuicideBacksUpBeforeDestroyingAnything(t *testing.T) {
 				}
 			}
 			if tc.platform {
+				// 刪除角色時 email 已釋出；換一個地址，避開重寄冷卻
+				collect("doomed2@example.test")
+				collect("123456")
 				if out := collect("zzbag"); !strings.Contains(out, "BAG=0") {
 					t.Errorf("the new character still has the old items: %q", out)
 				}

@@ -500,6 +500,35 @@
 
 ---
 
+## 14. email 認證 (Email Verification)
+
+建立新角色前，登入物件用這組 efun 寄認證碼、驗證，並記錄「email → 角色」。信件的主旨與內文由引擎固定，腳本只能指定收件地址。認證碼六位數、15 分鐘有效、最多嘗試 5 次；同一地址 60 秒內不能重寄，每小時最多 5 封，全伺服器每小時最多 200 封。寄信在背景執行，不會卡住世界。對應表存在各世界資料目錄的 `email_index.json`，只保存正規化後的雜湊，不保存地址。比對一律先正規化：小寫、去掉 `+標籤`，gmail 另外忽略位址中的點。
+
+登入物件通常 `inherit "/std/email_login"`（在 `mudlib/common`），它已把這些呼叫串成「輸入 email → 貼上認證碼」的流程；`/std/login.c` 與兩個內建世界的登入都已使用。fantasy-space 的 `logind.c` 自己呼叫。
+
+### `email_send_code(string email)`
+寄出認證碼。回傳 `"ok"`、`"invalid"`（格式不正確）、`"taken"`（該 email 已有角色）、`"cooldown"`、`"limit"`、`"unavailable"`（伺服器沒有設定寄信方式）。
+
+### `email_verify_code(string email, string code)`
+認證碼正確回傳 1，之後該碼立即失效。
+
+### `email_owner(string email)`
+回傳已登記的角色 id；沒有登記回傳 `""`。地址格式不正確或對應表損毀時回傳 `"?"`（視為已被占用，不讓人建角）。
+
+### `email_bind(string email, string id)`
+角色存檔後呼叫，登記 email → 角色。該 email 已登記給別的角色時回傳 0。
+
+### `email_release(string id)`
+角色刪除（suicide、purge）時呼叫，釋出該角色登記的 email，讓同一個 email 可以再建新角色。
+
+### `email_is_admin(string email)`
+地址是否就是伺服器設定的管理者信箱（`SUPER_ADMIN_EMAIL`）。
+
+### `email_test_code(string email)`
+只在測試模式（記憶體信箱，`MUD_TEST_MODE=1`）回傳最後寄出的認證碼，正式的 SMTP 信箱一律回傳 `""`。LPC 測試用它走完整個流程。
+
+伺服器設定見 [platform-accounts.md](platform-accounts.md#建立角色的-email-認證)。
+
 ## Efun 字母索引 (Alphabetical Index)
 
 - [abs()](#abs)
@@ -522,6 +551,13 @@
 - [ctime()](#ctime--strftime)
 - [deep_inventory()](#all_inventory--deep_inventory)
 - [destruct()](#destruct)
+- [email_bind()](#14-email-認證-email-verification)
+- [email_is_admin()](#14-email-認證-email-verification)
+- [email_owner()](#14-email-認證-email-verification)
+- [email_release()](#14-email-認證-email-verification)
+- [email_send_code()](#14-email-認證-email-verification)
+- [email_test_code()](#14-email-認證-email-verification)
+- [email_verify_code()](#14-email-認證-email-verification)
 - [enable_commands()](#enable_commands)
 - [environment()](#environment)
 - [errorp()](#errorp)

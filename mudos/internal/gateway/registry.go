@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"mudos/driver"
+	"mudos/internal/emailverify"
 	"mudos/internal/manifest"
 )
 
@@ -32,6 +33,8 @@ type Config struct {
 	DisabledWorlds []string
 	// UploadedStartTimeout 是單一上傳世界的啟動時間上限；0 使用預設值
 	UploadedStartTimeout time.Duration
+	// Email 提供認證碼寄送給各世界的 email_* efun；nil 表示不能寄信
+	Email *emailverify.Service
 }
 
 // Registry 管理所有已啟動的世界實例
@@ -197,6 +200,7 @@ func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Dura
 		HeartBeatTick:   cfg.HeartBeatTick,
 		CleanUpInterval: cleanUp,
 		ReadOnlyCode:    spec.readOnly,
+		Email:           cfg.Email,
 		NoRawHTML:       spec.uploaded,
 		// 單一世界不得結束整個 Gateway 程序
 		OnShutdown: func(exitCode int) {

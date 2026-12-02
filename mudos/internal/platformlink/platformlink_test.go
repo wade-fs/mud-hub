@@ -3,6 +3,7 @@ package platformlink
 import (
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -12,12 +13,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
 
 	"mudos/driver"
+	"mudos/internal/emailverify"
 	"mudos/internal/gateway"
 	"mudos/internal/platform"
 	"mudos/internal/signaling"
@@ -45,7 +48,7 @@ type options struct {
 func startServer(t *testing.T, root string, o options) *server {
 	t.Helper()
 	data := filepath.Join(root, o.world)
-	drv := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + o.world, CommonPath: "../../../mudlib/common", DataPath: data, MasterFile: "master.c"})
+	drv := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + o.world, CommonPath: "../../../mudlib/common", DataPath: data, MasterFile: "master.c", Email: testMail()})
 	if err := drv.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -217,6 +220,26 @@ func (c *conn) until(markers ...string) string {
 	}
 }
 
+// 測試用的 email 服務：認證碼固定，每個角色用不同的 email
+func testMail() *emailverify.Service {
+	svc, _ := emailverify.FixedCodeService("123456", "admin@example.test")
+	return svc
+}
+
+var mailSeq atomic.Int64
+
+// verifyEmail 送出一個新地址與固定認證碼。呼叫時 email 提示應已出現
+func verifyEmail(c *conn) string {
+	c.t.Helper()
+	return c.say(fmt.Sprintf("p%d@example.test", mailSeq.Add(1)), "123456")
+}
+
+// waitVerifyEmail 等 email 提示出現再認證
+func waitVerifyEmail(c *conn) string {
+	c.t.Helper()
+	return c.until("email") + verifyEmail(c)
+}
+
 const (
 	nicknamePrompt = "請輸入您在遊戲中的暱稱"
 	enteredWorld   = "登入成功"
@@ -226,14 +249,27 @@ const (
 func play(world string, c *conn) string {
 	c.t.Helper()
 	if world == "_template" {
-		return c.until("帳號建立完成", "歡迎回來")
+		out := c.until("email", "歡迎回來")
+		if strings.Contains(out, "email") && !strings.Contains(out, "歡迎回來") {
+			out += verifyEmail(c)
+		}
+		if strings.Contains(out, "帳號建立完成") || strings.Contains(out, "歡迎回來") {
+			return out
+		}
+		return out + c.until("帳號建立完成", "歡迎回來")
 	}
 	// 看到語言選單後才輸入：進入世界前（例如等待上一個工作階段存檔）的輸入不會被保留
 	c.until("Selection:")
 	if err := c.ws.WriteJSON(signaling.Message{Type: "cmd", Payload: "2"}); err != nil {
 		c.t.Fatal(err)
 	}
-	out := c.until(nicknamePrompt, enteredWorld)
+	out := c.until("email", enteredWorld)
+	if !strings.Contains(out, enteredWorld) {
+		out += verifyEmail(c)
+		if !strings.Contains(out, nicknamePrompt) && !strings.Contains(out, enteredWorld) {
+			out += c.until(nicknamePrompt, enteredWorld)
+		}
+	}
 	if !strings.Contains(out, enteredWorld) {
 		out += c.say("測試暱稱", "1", "1")
 		if !strings.Contains(out, enteredWorld) {
@@ -373,8 +409,11 @@ func TestFirstWorldRegistrationIsNotAdmin(t *testing.T) {
 			}
 			if world == "_template" {
 				c.say("firstuser", "FirstPass!1", "FirstPass!1")
+				verifyEmail(c)
 			} else {
-				c.say("2", "firstuser", "FirstPass!1", "暱稱", "1", "1")
+				c.say("2", "firstuser", "FirstPass!1")
+				verifyEmail(c)
+				c.say("暱稱", "1", "1")
 			}
 			v := s.waitSave("firstuser", exists)
 			if v.Role == "god" || slices.Contains(v.WritePaths, "/") {

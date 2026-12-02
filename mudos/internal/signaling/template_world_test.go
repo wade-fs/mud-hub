@@ -48,7 +48,7 @@ func templateWorldHub(t *testing.T, extra ...map[string]string) *Hub {
 	}
 
 	reg, err := gateway.LoadWorlds(gateway.Config{
-		WorldsDir: worlds, CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(),
+		WorldsDir: worlds, CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(), Email: testMail(),
 	})
 	if err != nil {
 		t.Fatalf("LoadWorlds: %v", err)
@@ -85,6 +85,8 @@ func TestTemplateWorldRegisterAndLogin(t *testing.T) {
 	send(c, "newbie")
 	send(c, "Secret-123")
 	send(c, "Secret-123")
+	send(c, "newbie@example.test")
+	send(c, "123456")
 	wait(c, "mud_text", "帳號建立完成")
 	send(c, "look")
 	wait(c, "mud_text", "廣場")

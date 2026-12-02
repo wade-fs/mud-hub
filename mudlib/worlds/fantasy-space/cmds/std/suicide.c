@@ -104,6 +104,7 @@ void check_password(string passwd, object me, int forever)
         seteuid(getuid());
         rm( link_ob->query_save_file() + __SAVE_EXTENSION__ );
         rm( me->query_save_file() + __SAVE_EXTENSION__ );
+        email_release( me->query("id") );   // 登記的 email 釋出，可再建新角色
  
         // 處理信件
         id =  me->query("id");
@@ -138,6 +139,7 @@ int slow_suicide(object me)
         seteuid(getuid());
         rm( link_ob->query_save_file() + __SAVE_EXTENSION__ );
         rm( me->query_save_file() + __SAVE_EXTENSION__ );
+        email_release( me->query("id") );   // 登記的 email 釋出，可再建新角色
  
         // 處理信件
         id =  me->query("id");

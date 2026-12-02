@@ -39,6 +39,7 @@ int main(object me, string arg)
         cp(DATA_DIR + "user/" + name[0..0] + "/" + name + __SAVE_EXTENSION__, "/data/backup/user/" +  name[0..0] + "/" + name + __SAVE_EXTENSION__);
         rm(DATA_DIR + "login/" + name[0..0] + "/" + name + __SAVE_EXTENSION__);
         rm(DATA_DIR + "user/" + name[0..0] + "/" + name + __SAVE_EXTENSION__);
+        email_release(name);
         rm(DATA_DIR + "mail/" + name[0..0] + "/" + name + __SAVE_EXTENSION__);
         write( "使用者 " + capitalize(name) + " 刪除掉了。\n");
 
@@ -74,6 +75,7 @@ int do_purge_all_players()
                         if( SECURITY_D->get_status(name) == "(player)" ) {
                                 rm(DATA_DIR + "login/" + dir[i] + "/" + ppls[j]);
                                 rm(DATA_DIR + "user/" + dir[i] + "/" + ppls[j]);
+                                email_release(replace_string(ppls[j], ".o", ""));
                                 rm(DATA_DIR + "mail/" + dir[i] + "/" + ppls[j]);
                                 count ++;
                         }
@@ -110,6 +112,7 @@ int do_purge_players(int day)
                         if( (time()-(int)info[1])/86400 >= day ) {
                                 rm(DATA_DIR + "login/" + dir[i] + "/" + ppls[j]);
                                 rm(DATA_DIR + "user/" + dir[i] + "/" + ppls[j]);
+                                email_release(replace_string(ppls[j], ".o", ""));
                                 rm(DATA_DIR + "mail/" + dir[i] + "/" + ppls[j]);
                                 count ++;
                         }

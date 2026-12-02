@@ -122,7 +122,7 @@ func connectPlayer(t *testing.T, h *Hub, clientID, name, world string) *bodyPlay
 }
 
 func (p *bodyPlayer) create(name string) {
-	lines := []string{"2", name, "Secret-123", name, "1"}
+	lines := []string{"2", name, "Secret-123", name + "@example.test", "123456", name, "1"}
 	if p.world == "formosa-saga" {
 		lines = append(lines, "1") // 種族之後還要選天賦
 	}
@@ -152,7 +152,7 @@ func bodyWorldHub(t *testing.T, world string, edit func(worldDir, commonDir stri
 		edit(filepath.Join(mudlib, "worlds", world), filepath.Join(mudlib, "common"))
 	}
 	reg, err := gateway.LoadWorlds(gateway.Config{
-		WorldsDir: filepath.Join(mudlib, "worlds"), CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(),
+		WorldsDir: filepath.Join(mudlib, "worlds"), CommonDir: filepath.Join(mudlib, "common"), DataDir: t.TempDir(), Email: testMail(),
 	})
 	if err != nil {
 		t.Fatalf("LoadWorlds: %v", err)

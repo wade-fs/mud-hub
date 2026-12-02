@@ -51,7 +51,7 @@ int main(object me, string verb, string arg) {
 		return strings.Join(collect(), "\n")
 	}
 	collect()
-	for _, line := range []string{"newbie", "Secret-123", "Secret-123"} {
+	for _, line := range []string{"newbie", "Secret-123", "Secret-123", "newbie@example.test", "123456"} {
 		send(line)
 	}
 	if out := send("zzprobe"); !strings.Contains(out, "PROBE-READY") {

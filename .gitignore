@@ -74,3 +74,6 @@ node.key
 .backups/
 .worldctl.lock
 dist/
+
+# 本機設定（SMTP 密碼等），不可提交
+.env

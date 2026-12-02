@@ -82,6 +82,9 @@ PY
 # 管理者帳號（wade）的初始密碼 Secret 與環境變數，見 scripts/k8s-admin.sh
 "$(dirname "$0")/k8s-admin.sh" "${K8S_DIR}" "${K8S_MANIFEST}"
 
+# 寄認證信的 SMTP 設定與管理者信箱 Secret（新角色要先認證 email），見 scripts/k8s-mail.sh
+"$(dirname "$0")/k8s-mail.sh" "${K8S_DIR}" "${K8S_MANIFEST}"
+
 TENANT_DIR="$(dirname "${K8S_MANIFEST}")"
 if [ -z "$(git -C "${K8S_DIR}" status --porcelain "${TENANT_DIR}")" ]; then
     echo "ℹ️  ${TENANT_DIR} already up to date with ${IMAGE_REPO}@${DIGEST}; no PR needed."

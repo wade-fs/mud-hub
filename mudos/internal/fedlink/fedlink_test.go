@@ -13,6 +13,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"mudos/driver"
+	"mudos/internal/emailverify"
 	"mudos/internal/gateway"
 	"mudos/internal/signaling"
 )
@@ -45,7 +46,7 @@ func startServer(t *testing.T, world, name string, opts func(addr string) Option
 	_, port, _ := net.SplitHostPort(addr)
 	data := t.TempDir()
 	drv := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + world, CommonPath: "../../../mudlib/common",
-		DataPath: filepath.Join(data, world), MasterFile: "master.c"})
+		DataPath: filepath.Join(data, world), MasterFile: "master.c", Email: testMail()})
 	if err := drv.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +93,7 @@ func login(t *testing.T, s *server, id, name string) *player {
 		}
 	}()
 	p.settle()
-	for _, cmd := range []string{"2", id, "Passw0rd!x", name, "1", "1", "1"} {
+	for _, cmd := range []string{"2", id, "Passw0rd!x", id + "@example.test", "123456", name, "1", "1", "1"} {
 		p.send(cmd)
 		p.settle()
 	}
@@ -262,4 +263,10 @@ func TestFsnodesCommand(t *testing.T) {
 			}
 		})
 	}
+}
+
+// testMail 是固定認證碼的 email 服務，讓測試能走完建角的認證步驟
+func testMail() *emailverify.Service {
+	svc, _ := emailverify.FixedCodeService("123456", "admin@example.test")
+	return svc
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"mudos/driver"
+	"mudos/internal/emailverify"
 )
 
 type loginWorld struct {
@@ -17,6 +18,12 @@ type loginWorld struct {
 	h    *Hub
 	data string
 	n    int
+}
+
+// testMail 是固定認證碼的 email 服務，讓測試能走完建角的認證步驟
+func testMail() *emailverify.Service {
+	svc, _ := emailverify.FixedCodeService("123456", "admin@example.test")
+	return svc
 }
 
 type loginConn struct {
@@ -28,7 +35,7 @@ type loginConn struct {
 func startLoginWorld(t *testing.T, world string) *loginWorld {
 	t.Helper()
 	data := t.TempDir()
-	d := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + world, CommonPath: "../../../mudlib/common", DataPath: data, MasterFile: "master.c"})
+	d := driver.New(driver.DriverConfig{MudLibPath: "../../../mudlib/worlds/" + world, CommonPath: "../../../mudlib/common", DataPath: data, MasterFile: "master.c", Email: testMail()})
 	if err := d.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +113,7 @@ func (w *loginWorld) connect() *loginConn {
 func (w *loginWorld) register(id, password string) {
 	c := w.connect()
 	c.say(id)
-	c.say(password, "暱稱"+id, "1", "1", "1")
+	c.say(password, id+"@example.test", "123456", "暱稱"+id, "1", "1", "1")
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		if _, err := os.Stat(w.savePath(id)); err == nil {

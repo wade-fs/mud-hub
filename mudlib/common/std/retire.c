@@ -15,6 +15,8 @@ string retire_save() {
     string backup = "/data/backup/user/" + get_id() + "_" + strftime("%Y%m%d_%H%M%S") + ".o";
     if (!rename(query_save_file() + ".o", backup)) return "";
     _retired = 1;
+    // 角色已退場：登記的 email 釋出，可以再建新角色
+    email_release(get_id());
     call_out("return_to_login", 3);
     return backup;
 }
