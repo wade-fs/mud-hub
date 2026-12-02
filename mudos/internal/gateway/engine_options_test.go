@@ -29,10 +29,12 @@ func TestApplyEngineOverrides(t *testing.T) {
 	applyEngine(&cfg, manifest.Engine{
 		Master: "/adm/obj/master.c", SimulEfun: "/adm/obj/simul_efun.c", GlobalInclude: "globals.h",
 		StripModifiers: true, HeartBeatMS: 2000, CleanupMinutes: 15, NoCommon: true,
+		WritablePaths: []string{"/adm/etc"},
 	})
 	if cfg.MasterFile != "/adm/obj/master.c" || cfg.SimulEfunFile != "/adm/obj/simul_efun.c" ||
 		cfg.GlobalInclude != "globals.h" || !cfg.StripModifiers || cfg.CommonPath != "" ||
-		cfg.HeartBeatTick != 2*time.Second || cfg.CleanUpInterval != 15*time.Minute {
+		cfg.HeartBeatTick != 2*time.Second || cfg.CleanUpInterval != 15*time.Minute ||
+		!reflect.DeepEqual(cfg.WritablePaths, []string{"/adm/etc"}) {
 		t.Fatalf("engine options not applied: %+v", cfg)
 	}
 }

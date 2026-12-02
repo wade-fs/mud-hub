@@ -208,7 +208,7 @@ func startWorld(cfg Config, spec worldSpec, masterFile string, cleanUp time.Dura
 		},
 	}
 	if spec.uploaded {
-		if mf.Engine != (manifest.Engine{}) {
+		if !mf.Engine.IsZero() {
 			log.Printf("⚠️ 世界 [%s]: 上傳世界不採用 manifest 的 engine 選項", worldID)
 		}
 	} else {
@@ -239,6 +239,7 @@ func applyEngine(c *driver.DriverConfig, e manifest.Engine) {
 	c.SimulEfunFile = e.SimulEfun
 	c.GlobalInclude = e.GlobalInclude
 	c.StripModifiers = e.StripModifiers
+	c.WritablePaths = e.WritablePaths
 	if e.HeartBeatMS > 0 {
 		c.HeartBeatTick = time.Duration(e.HeartBeatMS) * time.Millisecond
 	}

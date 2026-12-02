@@ -29,6 +29,9 @@ type DriverConfig struct {
 	MasterFile string
 	// ReadOnlyCode 禁止寫入 /data 與 /log 以外的路徑（上傳世界不可改自己的程式）
 	ReadOnlyCode bool
+	// WritablePaths 是世界目錄內可寫的虛擬路徑前綴；寫入改存到 <DataPath>/_world/ 之下，
+	// 讀取時先看那裡，沒有才讀世界目錄。用於唯讀的正式環境（見 manifest 的 engine.writable_paths）。
+	WritablePaths []string
 	// NoRawHTML 讓 write_raw 只輸出文字。網頁把 write_raw 的內容當 HTML 插入，
 	// 能在玩家瀏覽器執行程式，上傳世界不可使用
 	NoRawHTML bool

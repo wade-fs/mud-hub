@@ -14,7 +14,8 @@
     "strip_modifiers": true,
     "heartbeat_ms": 2000,
     "cleanup_minutes": 15,
-    "no_common": true
+    "no_common": true,
+    "writable_paths": ["/adm/etc", "/open/death", "/open/area/fortress/npc/log", "/doc/help/clan"]
   },
   "features": {
     "platform_auth": false

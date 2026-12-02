@@ -105,6 +105,19 @@ func (d *Driver) resolveSpecialTarget(relPath string) (baseDir, fullPath string,
 			return d.Config.DataPath, fullPath, true, nil
 		}
 	}
+	if d.Config.DataPath != "" {
+		virtual := "/" + relPath
+		for _, p := range d.Config.WritablePaths {
+			if virtual == p || strings.HasPrefix(virtual, p+"/") {
+				base := filepath.Join(d.Config.DataPath, "_world")
+				fullPath = filepath.Join(base, relPath)
+				if !isWithinBase(base, fullPath) {
+					return "", "", false, fmt.Errorf("chroot violation: %s", relPath)
+				}
+				return base, fullPath, true, nil
+			}
+		}
+	}
 	if relPath == "log" || strings.HasPrefix(relPath, "log/") {
 		if logDir := d.Config.effectiveLogPath(); logDir != "" {
 			subRel := strings.TrimPrefix(strings.TrimPrefix(relPath, "log"), "/")

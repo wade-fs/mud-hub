@@ -92,6 +92,7 @@ func main() {
 		SimulEfunFile:   *simul,
 		GlobalInclude:   *gInclude,
 		StripModifiers:  *legacy,
+		WritablePaths:   manifestWritablePaths(worldManifest),
 		HeartBeatTick:   0,               // 預設關閉，由各物件自行開啟
 		CleanUpInterval: 5 * time.Minute, // 5分鐘執行一次 GC
 		EmbeddedFS:      mudos.Assets,
@@ -256,6 +257,14 @@ func setupStaticServer(mux *http.ServeMux, mudlib, common string) {
 		}
 		http.NotFound(w, r)
 	})
+}
+
+// manifestWritablePaths 取出 manifest 的 engine.writable_paths（單一世界模式也要有，行為才與 Gateway 一致）
+func manifestWritablePaths(mf *manifest.Manifest) []string {
+	if mf == nil {
+		return nil
+	}
+	return mf.Engine.WritablePaths
 }
 
 // checkManifest 驗證世界的 manifest。沒有 manifest 的 mudlib（如 testlib、嵌入式 mudlib）照舊可用。

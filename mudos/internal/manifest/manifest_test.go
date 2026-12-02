@@ -94,7 +94,7 @@ func TestEngineOptionsParseAndValidate(t *testing.T) {
 	if m.Engine.Master != "/adm/obj/master.c" || m.Engine.HeartBeatMS != 2000 || !m.Engine.NoCommon {
 		t.Fatalf("engine not parsed: %+v", m.Engine)
 	}
-	if plain, err := Parse([]byte(`{"manifest_version":1,"world_id":"plain","version":"1.0.0"}`), "plain"); err != nil || plain.Engine != (Engine{}) {
+	if plain, err := Parse([]byte(`{"manifest_version":1,"world_id":"plain","version":"1.0.0"}`), "plain"); err != nil || !plain.Engine.IsZero() {
 		t.Fatalf("a manifest without engine must leave it empty: %+v, %v", plain.Engine, err)
 	}
 
@@ -111,6 +111,23 @@ func TestEngineOptionsParseAndValidate(t *testing.T) {
 		raw := `{"manifest_version":1,"world_id":"bad","version":"1.0.0","engine":` + engine + `}`
 		if _, err := Parse([]byte(raw), "bad"); err == nil {
 			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func TestEngineWritablePaths(t *testing.T) {
+	good := `{"manifest_version":1,"world_id":"w","version":"1.0.0","engine":{"writable_paths":["/adm/etc","/open/death"]}}`
+	m, err := Parse([]byte(good), "w")
+	if err != nil {
+		t.Fatalf("valid writable_paths rejected: %v", err)
+	}
+	if len(m.Engine.WritablePaths) != 2 || m.Engine.IsZero() {
+		t.Fatalf("writable_paths not parsed: %+v", m.Engine)
+	}
+	for _, bad := range []string{"/", "adm/etc", "/adm/../etc", "/adm//etc", "/adm/etc/", "/data", "/data/x", "/log", "/log/a", "/adm/./etc"} {
+		doc := `{"manifest_version":1,"world_id":"w","version":"1.0.0","engine":{"writable_paths":["` + bad + `"]}}`
+		if _, err := Parse([]byte(doc), "w"); err == nil {
+			t.Errorf("writable path %q should be rejected", bad)
 		}
 	}
 }

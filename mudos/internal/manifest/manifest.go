@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io/fs"
 	"mudos/internal/confine"
+	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -62,7 +64,16 @@ type Engine struct {
 	CleanupMinutes int `json:"cleanup_minutes,omitempty"`
 	// NoCommon 讓這個世界不疊上 mudlib/common，只讀自己的目錄
 	NoCommon bool `json:"no_common,omitempty"`
+	// WritablePaths 是世界目錄內允許腳本寫入的虛擬路徑前綴（例如 "/adm/etc"）。
+	// 正式環境的世界目錄是唯讀的，這些路徑的寫入會改存到資料目錄的 _world/ 之下，
+	// 讀取時優先看到寫入後的內容，沒有才讀世界目錄原有的檔案。
+	WritablePaths []string `json:"writable_paths,omitempty"`
 }
+
+const maxWritablePaths = 32
+
+// IsZero 回報是否完全沒設定任何選項（含切片欄位，所以不能直接用 == 比較）
+func (e Engine) IsZero() bool { return reflect.ValueOf(e).IsZero() }
 
 func (e Engine) validate() error {
 	for name, path := range map[string]string{"master": e.Master, "simul_efun": e.SimulEfun} {
@@ -81,6 +92,28 @@ func (e Engine) validate() error {
 	}
 	if e.CleanupMinutes < 0 || e.CleanupMinutes > 1440 {
 		return fmt.Errorf("engine.cleanup_minutes must be between 0 and 1440: %d", e.CleanupMinutes)
+	}
+	if len(e.WritablePaths) > maxWritablePaths {
+		return fmt.Errorf("engine.writable_paths has too many entries (max %d)", maxWritablePaths)
+	}
+	for _, p := range e.WritablePaths {
+		if err := checkWritablePath(p); err != nil {
+			return fmt.Errorf("engine.writable_paths: %w", err)
+		}
+	}
+	return nil
+}
+
+// checkWritablePath 要求寫法已經是乾淨的絕對路徑，不能是根目錄，也不能與 /data、/log 重疊
+// （那兩個本來就導向資料目錄）。
+func checkWritablePath(p string) error {
+	if !strings.HasPrefix(p, "/") || path.Clean(p) != p || p == "/" {
+		return fmt.Errorf("must be a clean absolute path other than \"/\": %q", p)
+	}
+	for _, reserved := range []string{"/data", "/log"} {
+		if p == reserved || strings.HasPrefix(p, reserved+"/") {
+			return fmt.Errorf("%q is already handled by the data directory", p)
+		}
 	}
 	return nil
 }
