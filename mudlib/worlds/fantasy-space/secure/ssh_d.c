@@ -4,9 +4,6 @@
 #include <globals.h>
 #include <ansi.h>
 
-#ifndef HIM
-#define HIM(x) HIM + x + NOR
-#endif
 
 inherit F_CLEAN_UP;
 
@@ -45,7 +42,7 @@ void start_session(object player, string target_mudlib) {
     player->set_temp("ssh_pending", session_id);
     player->set_temp("ssh_target", target_mudlib);
     
-    tell_object(player, HIM("[Fantasy Space] ") + "正在請求連線至 " + target_mudlib + "...\n");
+    tell_object(player, (HIM + ("[Fantasy Space] ") + NOR) + "正在請求連線至 " + target_mudlib + "...\n");
 
     string payload = player->query("id") + "|" + player->query("name");
     string msg = "fs_session|" + query_my_id() + "|" + target_mudlib + "|connect|" + session_id + "|" + payload;
@@ -74,7 +71,7 @@ void client_send_disconnect(object player) {
     player->delete_temp("ssh_session_id");
     player->delete_temp("ssh_pending");
     player->delete_temp("ssh_target");
-    tell_object(player, HIM("[Fantasy Space] ") + "連線已關閉，你回到了現實。\n");
+    tell_object(player, (HIM + ("[Fantasy Space] ") + NOR) + "連線已關閉，你回到了現實。\n");
 }
 
 // ── SERVER ROLE ──────────────────────────────────────
@@ -128,7 +125,7 @@ void receive_fs_session(string content) {
             object player = client_sessions[session_id];
             if (player) {
                 player->delete_temp("ssh_session_id");
-                tell_object(player, HIM("[Fantasy Space] ") + "遠端主機已斷開連線。\n");
+                tell_object(player, (HIM + ("[Fantasy Space] ") + NOR) + "遠端主機已斷開連線。\n");
             }
             m_delete(client_sessions, session_id);
             break;

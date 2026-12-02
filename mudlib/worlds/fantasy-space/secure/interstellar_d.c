@@ -5,9 +5,6 @@
 #include <globals.h>
 #include <ansi.h>
 
-#ifndef HIW
-#define HIW(x) HIW + x + NOR
-#endif
 
 inherit F_CLEAN_UP;
 
@@ -81,7 +78,7 @@ void receive_p2p_message(string sender, string content, string type) {
 
     // ── 廣播聊天 ──────────────────────────────────────────
     if (type == "chat") {
-        string display_msg = sprintf(HIM("【星際廣播】%s：%s\n"), sender, content);
+        string display_msg = sprintf((HIM + ("【星際廣播】%s：%s\n") + NOR), sender, content);
         foreach (object p in users()) {
             if (p->query("env/no_interstellar")) continue;
             tell_object(p, display_msg);

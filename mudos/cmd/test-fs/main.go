@@ -86,6 +86,7 @@ func run() error {
 	port := flag.String("port", "28765", "HTTP/WebSocket server port")
 	mudlib := flag.String("mudlib", "mudlib/worlds/fantasy-space", "mudlib directory relative to repo root")
 	binPath := flag.String("bin", "bin/mudhub", "mudhub binary path relative to repo root")
+	fuzzOut := flag.String("fuzz", "", "建角後對所有玩家指令送出惡意參數，回應寫進這個檔案（找漏洞用，一般測試不開）")
 	flag.Parse()
 
 	repoRoot, err := resolveRepoRoot(*mudlib)
@@ -397,6 +398,12 @@ func run() error {
 		return fmt.Errorf("一般的 help 主題不能用了")
 	}
 	log.Println("✅ help / cmd 擋下路徑穿越！")
+
+	if *fuzzOut != "" {
+		if err := fuzzCommands(absRoot, *mudlib, *fuzzOut, conn2, r2.ch, sendMsg); err != nil {
+			return err
+		}
+	}
 
 	// 6. 測試英文 wade 受保護
 	conn3, _, err := websocket.DefaultDialer.Dial(u.String(), nil)

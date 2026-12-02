@@ -66,7 +66,7 @@ int main( object me, string arg )
 	    return 1;
 	  }
 	}
-	else if (me->can_afford(value) ) {	// 搶標
+	else if (value > 0 && me->can_afford(value) ) {	// 搶標（出價要大於 0）
 	  if( value <= 1800000000 )
 	  {
           tell_object (me, "你打電話告訴黑市老闆說，你願意用"+

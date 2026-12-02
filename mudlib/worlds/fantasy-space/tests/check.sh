@@ -13,4 +13,4 @@ trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 cp -a "$here" "$work/fantasy-space"
 chmod -R a-w "$work/fantasy-space"
 cd "$repo/mudos"
-go run ./cmd/test-fs/main.go -port "${TEST_PORT:-28765}" -mudlib "$work/fantasy-space" -bin "$repo/bin/mudhub"
+go run ./cmd/test-fs -port "${TEST_PORT:-28765}" -mudlib "$work/fantasy-space" -bin "$repo/bin/mudhub"

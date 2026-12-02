@@ -223,6 +223,8 @@ string *money_name=({
     write("東西的價值太高, 系統沒辦法算!!\n");
     return 0;
   }
+  // 0 元什麼都付得起；而且下面 while(!(amount % 100)) 遇到 0 會永遠除不完（auc 0 就能讓世界卡住）
+  if(amount == 0) return 1;
 
 
 //先把身上的錢都整理過

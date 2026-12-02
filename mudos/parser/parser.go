@@ -883,7 +883,53 @@ func (p *Parser) parseAssignExpression(left ast.Expression) ast.Expression {
 	prec := p.curPrecedence()
 	p.nextToken()
 	expr.Value = p.ParseExpression(prec - 1) 
+
+	// 舊式 LPC 慣用寫法：`if( !arg || !ob = present(arg, env) )`。
+	// 賦值優先權最低，Pratt 解析會得到 (!arg || !ob) = ...；舊 yacc 文法的意思是
+	// 賦值只作用在最右邊的變數：!arg || !(ob = ...)。左邊不是變數時就照這個意思改寫，
+	// 這樣 || 與 && 的短路也維持原樣（arg 為 0 時不會去算右邊的 present(...)）。
+	if !isAssignable(left) {
+		if rewritten, ok := attachAssignToRightmost(left, expr); ok {
+			return rewritten
+		}
+	}
 	return expr
+}
+
+func isAssignable(e ast.Expression) bool {
+	switch e.(type) {
+	case *ast.Ident, *ast.IndexExpression:
+		return true
+	}
+	return false
+}
+
+// attachAssignToRightmost 沿著 !x、a || b 這類運算往右走到最右邊的運算元，
+// 如果那是變數就把賦值掛上去。找不到可賦值的運算元時回傳 false，維持原本的錯誤行為。
+func attachAssignToRightmost(left ast.Expression, assign *ast.AssignExpression) (ast.Expression, bool) {
+	switch n := left.(type) {
+	case *ast.PrefixExpression:
+		if isAssignable(n.Right) {
+			assign.Left = n.Right
+			n.Right = assign
+			return n, true
+		}
+		if r, ok := attachAssignToRightmost(n.Right, assign); ok {
+			n.Right = r
+			return n, true
+		}
+	case *ast.InfixExpression:
+		if isAssignable(n.Right) {
+			assign.Left = n.Right
+			n.Right = assign
+			return n, true
+		}
+		if r, ok := attachAssignToRightmost(n.Right, assign); ok {
+			n.Right = r
+			return n, true
+		}
+	}
+	return nil, false
 }
 
 func (p *Parser) parsePostfixExpression(left ast.Expression) ast.Expression {

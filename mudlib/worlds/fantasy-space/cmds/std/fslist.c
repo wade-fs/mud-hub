@@ -19,17 +19,17 @@ int main(object me, string arg) {
         return 1;
     }
 
-    write(HIW("【Fantasy Space 星際節點列表】\n"));
+    write((HIW + ("【Fantasy Space 星際節點列表】\n") + NOR));
     write(sprintf("%-20s %-10s %-20s\n", "Mudlib ID", "狀態", "入口點"));
     write("--------------------------------------------------\n");
     foreach (string id, mapping data in muds) {
         write(sprintf("%-20s %-10s %-20s\n",
             id,
-            (data["status"] == "active" ? HIG("連線中") : YEL("未知")),
+            (data["status"] == "active" ? (HIG + ("連線中") + NOR) : (YEL + ("未知") + NOR)),
             (data["entrance"] ? data["entrance"] : "未設定")
         ));
     }
-    write("\n輸入 " + CYN("fsgoto <id>") + " 即可連網傳送。\n");
+    write("\n輸入 " + (CYN + ("fsgoto <id>") + NOR) + " 即可連網傳送。\n");
     return 1;
 }
 
